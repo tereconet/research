@@ -11,7 +11,7 @@
  * ============================================================================
  */
 
-const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbxF1UV4W6s8U1Ygtq4otYSv8BJqRO-JEE8lZrUZMVDdBRKR-IOrj4GgReZvkhnAjzKsfw/exec';
+const DEFAULT_API_URL = '';
 const DEFAULT_GOOGLE_CLIENT_ID = '';
 
 const STORAGE_KEYS = {
@@ -339,8 +339,7 @@ function renderAllPublicViews() {
   el('headerPortalSubtitle').textContent = ov.portalSubtitle || 'Multi-Domain Research Project & Open Peer-Review Workspace';
   el('overviewHeroTitle').textContent = ov.portalTitle || 'TERECONET Research Collaboration Portal';
   el('footerContactEmail').textContent = ov.contactEmail || 'tereconet.management@gmail.com';
-  if (ov.fundingPortalUrl) {
-    el('sidebarFundingLink').href = ov.fundingPortalUrl;
+  if (ov.fundingPortalUrl && el('footerFundingLink')) {
     el('footerFundingLink').href = ov.fundingPortalUrl;
   }
 
@@ -639,36 +638,84 @@ function renderResearchersView() {
  * GOOGLE SIGN-IN, PROFILE CUSTOMIZATION & CONSENT INVITE BANNER
  * ========================================================================== */
 function openSignInModal() {
-  const clientId = (STATE.publicOverview && STATE.publicOverview.googleClientId) || DEFAULT_GOOGLE_CLIENT_ID;
+  const localClientId = localStorage.getItem('TRCP_CLIENT_ID_OVERRIDE') || '';
+  const sheetClientId = (STATE.publicOverview && STATE.publicOverview.googleClientId) || '';
+  const rawId = localClientId || DEFAULT_GOOGLE_CLIENT_ID || sheetClientId;
+  const clientId = String(rawId).replace(/["'\s]/g, '');
+  const isFileProtocol = window.location.protocol === 'file:';
+  const currentOrigin = window.location.origin;
 
   openModal('Sign in to TERECONET Research Collaboration Portal', `
     <div style="text-align:center;padding:10px 6px;">
       <p class="text-sm" style="color:#334155;margin-top:0;">
         Sign in with your Google account to customize your Researcher Profile, accept Research Domain invitations, manage CRediT project workspaces, and participate in collegial open peer review.
       </p>
-      ${clientId ? `
-        <div id="googleBtnRenderTarget" style="display:flex;justify-content:center;margin:22px 0;"></div>
-      ` : `
+      ${isFileProtocol ? `
         <div class="alert-banner alert-amber" style="text-align:left;">
-          <strong>Google Client ID Not Set Yet:</strong> Paste your Google OAuth 2.0 Web Client ID into the <code>GOOGLE_CLIENT_ID</code> row of the <code>Settings</code> tab in your Google Sheet (or set <code>DEFAULT_GOOGLE_CLIENT_ID</code> in <code>app.js</code>).
+          <strong>Local File Detected (<code>file://</code>):</strong> Google OAuth blocks sign-in when <code>index.html</code> is opened directly from disk (<code>no registered origin</code>). Host on GitHub Pages or run a local server (e.g., <code>http://localhost:5500</code>) and add that origin to your Google OAuth Client ID.
         </div>
+      ` : !clientId ? `
+        <div class="alert-banner alert-amber" style="text-align:left;">
+          <strong>Google Client ID Not Set Yet:</strong> Paste your Google OAuth 2.0 Web Client ID (ending in <code>.apps.googleusercontent.com</code>) into the <code>GOOGLE_CLIENT_ID</code> row of the <code>Settings</code> sheet, or paste it below to test immediately:
+          <div style="display:flex;gap:8px;margin-top:10px;">
+            <input type="text" id="inpRuntimeClientId" class="form-input form-input-sm" style="flex:1;" placeholder="1234567890-abc...apps.googleusercontent.com" />
+            <button type="button" class="btn btn-navy btn-sm" onclick="saveRuntimeGoogleClientId()">Apply</button>
+          </div>
+        </div>
+      ` : `
+        <div id="googleBtnRenderTarget" style="display:flex;justify-content:center;margin:22px 0;min-height:44px;"></div>
+        <details style="text-align:left;margin-top:14px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:10px 14px;">
+          <summary class="text-xs" style="cursor:pointer;font-weight:700;color:#475569;">
+            Troubleshooting "Access blocked: Authorization Error (no registered origin / invalid_client)"
+          </summary>
+          <div class="text-xs text-muted mt-8" style="line-height:1.6;">
+            <div>1. In <strong>Google Cloud Console &rarr; APIs &amp; Services &rarr; Credentials</strong>, open your OAuth 2.0 Web Client ID (currently ending in <code>…${esc(clientId.slice(-30))}</code>).</div>
+            <div>2. Under <strong>Authorized JavaScript origins</strong>, add this exact origin (no trailing slash): <code>${esc(currentOrigin)}</code></div>
+            <div>3. Wait 2–5 minutes after saving in Google Cloud, or test another Client ID right here:</div>
+            <div style="display:flex;gap:6px;margin-top:8px;">
+              <input type="text" id="inpRuntimeClientId" class="form-input form-input-sm" style="flex:1;" value="${esc(clientId)}" placeholder="...apps.googleusercontent.com" />
+              <button type="button" class="btn btn-outline btn-xs" onclick="saveRuntimeGoogleClientId()">Use ID</button>
+              <button type="button" class="btn btn-ghost btn-xs" onclick="loadPublicBootstrap(true).then(openSignInModal)">Reload Sheet</button>
+            </div>
+          </div>
+        </details>
       `}
-      <p class="text-xs text-muted">
+      <p class="text-xs text-muted mt-12">
         Your login email is never exposed publicly on the Researcher Directory unless you explicitly enter a Public Contact Email in your profile settings.
       </p>
     </div>
   `);
 
-  if (clientId && window.google && window.google.accounts && window.google.accounts.id) {
-    window.google.accounts.id.initialize({
-      client_id: clientId,
-      callback: handleGoogleCredentialResponse
-    });
-    window.google.accounts.id.renderButton(
-      el('googleBtnRenderTarget'),
-      { theme: 'outline', size: 'large', shape: 'rectangular', text: 'signin_with', width: 300 }
-    );
+  if (!isFileProtocol && clientId) {
+    const renderGsi = () => {
+      if (window.google && window.google.accounts && window.google.accounts.id && el('googleBtnRenderTarget')) {
+        window.google.accounts.id.initialize({
+          client_id: clientId,
+          callback: handleGoogleCredentialResponse
+        });
+        window.google.accounts.id.renderButton(
+          el('googleBtnRenderTarget'),
+          { theme: 'outline', size: 'large', shape: 'rectangular', text: 'signin_with', width: 300 }
+        );
+      }
+    };
+    if (window.google && window.google.accounts && window.google.accounts.id) {
+      renderGsi();
+    } else {
+      setTimeout(renderGsi, 600);
+    }
   }
+}
+
+function saveRuntimeGoogleClientId() {
+  const inp = el('inpRuntimeClientId');
+  const val = String(inp ? inp.value : '').replace(/["'\s]/g, '');
+  if (!val) {
+    localStorage.removeItem('TRCP_CLIENT_ID_OVERRIDE');
+  } else {
+    localStorage.setItem('TRCP_CLIENT_ID_OVERRIDE', val);
+  }
+  openSignInModal();
 }
 
 async function handleGoogleCredentialResponse(response) {

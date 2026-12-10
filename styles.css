@@ -115,8 +115,8 @@ code {
 }
 
 .logo-svg, .logo-img {
-  width: 112px;
-  height: 52px;
+  height: 48px;
+  width: auto;
   display: block;
   object-fit: contain;
 }
