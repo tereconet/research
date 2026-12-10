@@ -6,28 +6,43 @@
   <title>TERECONET Research Collaboration Portal</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
-  <!-- TOP NAVIGATION HEADER (Styled after TERECONET Grant Portal) -->
+  <!-- TOP NAVIGATION HEADER -->
   <header class="top-header">
     <div class="header-inner">
       <a href="#overview" class="brand-cluster" id="brandHomeLink">
         <div class="brand-logo" aria-label="TERECONET">
-          <svg viewBox="0 0 132 46" class="logo-svg" role="img" aria-hidden="true">
-            <path d="M12 32 C 28 8, 96 6, 120 32" fill="none" stroke="#1D4ED8" stroke-width="1.8"/>
-            <path d="M24 32 C 48 15, 84 15, 108 32" fill="none" stroke="#64748B" stroke-width="1.2"/>
-            <line x1="42" y1="16" x2="66" y2="29" stroke="#94A3B8" stroke-width="1"/>
-            <line x1="66" y1="12" x2="90" y2="21" stroke="#94A3B8" stroke-width="1"/>
-            <circle cx="42" cy="16" r="3" fill="#1D4ED8"/>
-            <circle cx="66" cy="12" r="3.3" fill="#0B2545"/>
-            <circle cx="90" cy="21" r="2.8" fill="#1D4ED8"/>
-            <circle cx="24" cy="31" r="2.5" fill="#0B2545"/>
-            <circle cx="108" cy="31" r="2.5" fill="#0B2545"/>
-            <text x="66" y="38" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-weight="800" font-size="13.5" fill="#0B2545" letter-spacing="0.5">tereconet</text>
-            <text x="66" y="44" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-weight="600" font-size="4.3" fill="#475569" letter-spacing="0.9">TESOL RESEARCH COLLABORATION NETWORK</text>
+          <!-- Exact Vector Match to Official TERECONET Logo Artwork -->
+          <svg viewBox="100 315 830 390" class="logo-svg" role="img" aria-label="TERECONET - TESOL Research Collaboration Network">
+            <!-- Network Arcs (Charcoal Gray #343434 & Royal Blue #00248F) -->
+            <path d="M 124 562 Q 145 462 197 451" fill="none" stroke="#343434" stroke-width="9" stroke-linecap="round"/>
+            <path d="M 197 451 Q 296 428 373 526" fill="none" stroke="#343434" stroke-width="9" stroke-linecap="round"/>
+            <path d="M 373 526 Q 565 415 782 444" fill="none" stroke="#343434" stroke-width="9" stroke-linecap="round"/>
+            <path d="M 782 444 Q 876 485 898 652" fill="none" stroke="#343434" stroke-width="9" stroke-linecap="round"/>
+
+            <path d="M 124 562 Q 332 390 554 353" fill="none" stroke="#00248F" stroke-width="10" stroke-linecap="round"/>
+            <path d="M 373 526 Q 442 405 554 353" fill="none" stroke="#00248F" stroke-width="9.5" stroke-linecap="round"/>
+            <path d="M 554 353 Q 718 398 898 652" fill="none" stroke="#00248F" stroke-width="10" stroke-linecap="round"/>
+
+            <!-- Wordmark: two-tone heavy geometric sans ("tereco" #00248F + "net" #011753) -->
+            <text x="135" y="642" font-family="'Arial Black', 'Plus Jakarta Sans', sans-serif" font-weight="900" font-size="122" letter-spacing="-2">
+              <tspan fill="#00248F">tereco</tspan><tspan fill="#011753">net</tspan>
+            </text>
+
+            <!-- Subtitle -->
+            <text x="486" y="684" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-weight="700" font-size="22.5" fill="#0F172A" letter-spacing="4.1">TESOL RESEARCH COLLABORATION NETWORK</text>
+
+            <!-- White-Filled Network Nodes -->
+            <circle cx="124" cy="562" r="16" fill="#FFFFFF" stroke="#343434" stroke-width="6"/>
+            <circle cx="197" cy="451" r="28" fill="#FFFFFF" stroke="#343434" stroke-width="6.5"/>
+            <circle cx="373" cy="526" r="13.5" fill="#FFFFFF" stroke="#343434" stroke-width="5.5"/>
+            <circle cx="554" cy="353" r="33" fill="#FFFFFF" stroke="#00248F" stroke-width="7.5"/>
+            <circle cx="782" cy="444" r="27" fill="#FFFFFF" stroke="#343434" stroke-width="6.5"/>
+            <circle cx="898" cy="652" r="13.5" fill="#FFFFFF" stroke="#343434" stroke-width="5.5"/>
           </svg>
         </div>
         <span class="brand-divider"></span>
@@ -89,7 +104,7 @@
 
   <!-- MAIN CONTENT CONTAINER -->
   <main class="page-container">
-    <!-- API URL Setup Banner (Shown only if TRCP_API_URL is blank and not set in localStorage) -->
+    <!-- API URL Setup Banner -->
     <section id="apiSetupBanner" class="card card-callout hidden">
       <div class="callout-flex">
         <div>
@@ -105,7 +120,7 @@
       </div>
     </section>
 
-    <!-- PENDING GROUP INVITATION BANNER (Shown everywhere when logged-in user has PendingConsent) -->
+    <!-- PENDING GROUP INVITATION BANNER -->
     <section id="globalInviteBanner" class="invite-alert-stack hidden"></section>
 
     <!-- LOADING INDICATOR -->
@@ -114,9 +129,7 @@
       <span>Loading TERECONET Research Collaboration Portal…</span>
     </div>
 
-    <!-- =====================================================================
-         VIEW 1: PUBLIC OVERVIEW & GLOBAL ANNOUNCEMENTS
-         ===================================================================== -->
+    <!-- VIEW 1: PUBLIC OVERVIEW & GLOBAL ANNOUNCEMENTS -->
     <section id="view-overview" class="portal-view hidden">
       <div class="hero-header-row">
         <div>
@@ -160,7 +173,7 @@
           </div>
         </div>
 
-        <!-- Right Metadata Sidebar (Matching Grant Portal Right Cards) -->
+        <!-- Right Metadata Sidebar ("Workflow & Grant Bridge" block removed) -->
         <aside class="side-col">
           <div class="card card-shaded-top">
             <div class="side-card-head">
@@ -198,17 +211,6 @@
 
           <div class="card">
             <div class="side-card-head">
-              <h3 class="side-card-title">Workflow &amp; Grant Bridge</h3>
-            </div>
-            <ul class="check-list">
-              <li><strong>Domain &amp; Topic Subgroups:</strong> Researchers collaborate in thematic subgroups, pinning shared Google Drive folders and CRediT tasks.</li>
-              <li><strong>Collegial Open Peer Review:</strong> Project Leaders post in-system proposals for open cross-domain feedback or direct colleague review.</li>
-              <li><strong>Separate Grant Evaluation:</strong> Following peer feedback, teams apply for seed funding on <a href="https://funding.tereconet.com" target="_blank" rel="noopener" id="sidebarFundingLink" class="text-link">funding.tereconet.com</a> (evaluated independently via double-blind review).</li>
-            </ul>
-          </div>
-
-          <div class="card">
-            <div class="side-card-head">
               <h3 class="side-card-title">Latest Group News</h3>
               <button type="button" class="btn-inline-link" data-goto-view="news">All News</button>
             </div>
@@ -218,9 +220,7 @@
       </div>
     </section>
 
-    <!-- =====================================================================
-         VIEW 2: ACTIVE RESEARCH DOMAINS
-         ===================================================================== -->
+    <!-- VIEW 2: ACTIVE RESEARCH DOMAINS -->
     <section id="view-domains" class="portal-view hidden">
       <div class="view-top-bar">
         <div>
@@ -233,9 +233,7 @@
       <div id="domainsFullContainer" class="stack-list-lg"></div>
     </section>
 
-    <!-- =====================================================================
-         VIEW 3: GROUP NEWS & OUTPUT FEED
-         ===================================================================== -->
+    <!-- VIEW 3: GROUP NEWS & OUTPUT FEED -->
     <section id="view-news" class="portal-view hidden">
       <div class="view-top-bar">
         <div>
@@ -253,9 +251,7 @@
       <div id="groupNewsFullList" class="stack-list"></div>
     </section>
 
-    <!-- =====================================================================
-         VIEW 4: PUBLIC RESEARCHER PROFILES DIRECTORY
-         ===================================================================== -->
+    <!-- VIEW 4: PUBLIC RESEARCHER PROFILES DIRECTORY -->
     <section id="view-researchers" class="portal-view hidden">
       <div class="view-top-bar">
         <div>
@@ -273,9 +269,7 @@
       <div id="researchersGrid" class="researchers-grid"></div>
     </section>
 
-    <!-- =====================================================================
-         VIEW 5: MY WORKSPACE (AUTHENTICATED MEMBER DASHBOARD)
-         ===================================================================== -->
+    <!-- VIEW 5: MY WORKSPACE -->
     <section id="view-workspace" class="portal-view hidden">
       <div class="view-top-bar">
         <div>
@@ -291,7 +285,6 @@
 
       <div class="asymmetric-grid">
         <div class="main-col">
-          <!-- My Projects List -->
           <div class="card">
             <div class="card-header-row">
               <div>
@@ -305,7 +298,6 @@
             <div id="myProjectsList" class="stack-list"></div>
           </div>
 
-          <!-- My Peer Review Assignments -->
           <div class="card">
             <div class="card-header-row">
               <div>
@@ -319,7 +311,6 @@
         </div>
 
         <aside class="side-col">
-          <!-- My Profile Snapshot Card -->
           <div class="card card-shaded-top">
             <div class="side-card-head">
               <h3 class="side-card-title">My Researcher Card</h3>
@@ -328,7 +319,6 @@
             <div id="myProfileSnapshotBox"></div>
           </div>
 
-          <!-- My Research Domains -->
           <div class="card">
             <div class="side-card-head">
               <h3 class="side-card-title">My Research Domains</h3>
@@ -339,21 +329,17 @@
       </div>
     </section>
 
-    <!-- =====================================================================
-         VIEW 6: SINGLE PROJECT WORKSPACE (LEAN ADMIN + CRediT + PEER REVIEW)
-         ===================================================================== -->
+    <!-- VIEW 6: SINGLE PROJECT WORKSPACE -->
     <section id="view-projectDetail" class="portal-view hidden">
       <div class="breadcrumb-bar">
         <button type="button" class="btn btn-ghost btn-sm" id="btnBackToWorkspace">← Back to My Workspace</button>
         <span class="mono-tag" id="projDetailDomainTag">DOMAIN</span>
       </div>
 
-      <!-- Read-only Archive Notice if Stage 6 -->
       <div id="projDismissedBanner" class="alert-banner alert-slate hidden">
         <strong>Archived / Dismissed Project:</strong> This project has completed its lifecycle and is preserved in read-only archival mode. Group Leaders or Global Admins can reopen the stage if amendments are required.
       </div>
 
-      <!-- Project Header Card -->
       <div class="card project-hero-card">
         <div class="project-hero-top">
           <div>
@@ -374,14 +360,10 @@
           </div>
         </div>
 
-        <!-- 6-Stage Lifecycle Bar -->
         <div class="stage-stepper" id="projStageStepper"></div>
-
-        <!-- External Bridges Strip (Funding & Publication Metadata) -->
         <div class="project-meta-strip" id="projMetaStrip"></div>
       </div>
 
-      <!-- Sub-tabs inside Project Workspace -->
       <div class="inner-tabs" id="projectInnerTabs">
         <button type="button" class="inner-tab active" data-ptab="roster">Team &amp; CRediT Roles</button>
         <button type="button" class="inner-tab" data-ptab="tasks">CRediT Tasks &amp; Milestones</button>
@@ -390,7 +372,6 @@
         <button type="button" class="inner-tab" data-ptab="proposals">Proposals &amp; Open Peer Review</button>
       </div>
 
-      <!-- TAB A: TEAM ROSTER & 14-ROLE CRediT TAXONOMY -->
       <div id="ptab-roster" class="ptab-pane">
         <div class="card">
           <div class="card-header-row">
@@ -408,7 +389,6 @@
         </div>
       </div>
 
-      <!-- TAB B: CRediT-TAGGED TASKS & MILESTONES -->
       <div id="ptab-tasks" class="ptab-pane hidden">
         <div class="card">
           <div class="card-header-row">
@@ -422,7 +402,6 @@
         </div>
       </div>
 
-      <!-- TAB C: PINNED GOOGLE DRIVE / DOCS LINKS -->
       <div id="ptab-links" class="ptab-pane hidden">
         <div class="card">
           <div class="card-header-row">
@@ -439,7 +418,6 @@
         </div>
       </div>
 
-      <!-- TAB D: MEETING DECISION BULLETIN -->
       <div id="ptab-decisions" class="ptab-pane hidden">
         <div class="card">
           <div class="card-header-row">
@@ -453,9 +431,7 @@
         </div>
       </div>
 
-      <!-- TAB E: IN-SYSTEM PROPOSALS & NAMED OPEN PEER REVIEW -->
       <div id="ptab-proposals" class="ptab-pane hidden">
-        <!-- Persistent Funding Disclaimer Notice -->
         <div class="alert-banner alert-amber" id="projFundingDisclaimerBox"></div>
 
         <div class="card">
@@ -471,9 +447,7 @@
       </div>
     </section>
 
-    <!-- =====================================================================
-         VIEW 7: CROSS-DOMAIN OPEN PEER-REVIEW BOARD
-         ===================================================================== -->
+    <!-- VIEW 7: CROSS-DOMAIN OPEN PEER-REVIEW BOARD -->
     <section id="view-reviews" class="portal-view hidden">
       <div class="view-top-bar">
         <div>
@@ -486,9 +460,7 @@
       <div id="openReviewBoardList" class="stack-list"></div>
     </section>
 
-    <!-- =====================================================================
-         VIEW 8: DOMAIN / GROUP LEADER CONSOLE
-         ===================================================================== -->
+    <!-- VIEW 8: DOMAIN / GROUP LEADER CONSOLE -->
     <section id="view-domainAdmin" class="portal-view hidden">
       <div class="view-top-bar">
         <div>
@@ -505,7 +477,6 @@
 
       <div class="asymmetric-grid">
         <div class="main-col">
-          <!-- Domain Projects Management -->
           <div class="card">
             <div class="card-header-row">
               <div>
@@ -517,7 +488,6 @@
             <div id="domainAdminProjectsList" class="stack-list"></div>
           </div>
 
-          <!-- Domain Roster & Consent Status -->
           <div class="card">
             <div class="card-header-row">
               <div>
@@ -531,7 +501,6 @@
         </div>
 
         <aside class="side-col">
-          <!-- Quick Group News Publisher -->
           <div class="card card-shaded-top">
             <div class="side-card-head">
               <h3 class="side-card-title">Domain News &amp; Email Governance</h3>
@@ -550,9 +519,7 @@
       </div>
     </section>
 
-    <!-- =====================================================================
-         VIEW 9: GLOBAL ADMIN CONSOLE
-         ===================================================================== -->
+    <!-- VIEW 9: GLOBAL ADMIN CONSOLE -->
     <section id="view-globalAdmin" class="portal-view hidden">
       <div class="view-top-bar">
         <div>
@@ -631,9 +598,7 @@
     </div>
   </footer>
 
-  <!-- =======================================================================
-       UNIVERSAL MODAL OVERLAY (For Sign-In, Profile Edit, Full CRUD Forms & Proposal Reader)
-       ======================================================================= -->
+  <!-- UNIVERSAL MODAL OVERLAY -->
   <div id="modalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-panel" id="modalPanel">
       <div class="modal-header">
