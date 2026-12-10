@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TERECONET Research Collaboration Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <!-- TOP NAVIGATION HEADER (Styled after TERECONET Grant Portal) -->
+  <header class="top-header">
+    <div class="header-inner">
+      <a href="#overview" class="brand-cluster" id="brandHomeLink">
+        <div class="brand-logo" aria-label="TERECONET">
+          <svg viewBox="0 0 132 46" class="logo-svg" role="img" aria-hidden="true">
+            <path d="M12 32 C 28 8, 96 6, 120 32" fill="none" stroke="#1D4ED8" stroke-width="1.8"/>
+            <path d="M24 32 C 48 15, 84 15, 108 32" fill="none" stroke="#64748B" stroke-width="1.2"/>
+            <line x1="42" y1="16" x2="66" y2="29" stroke="#94A3B8" stroke-width="1"/>
+            <line x1="66" y1="12" x2="90" y2="21" stroke="#94A3B8" stroke-width="1"/>
+            <circle cx="42" cy="16" r="3" fill="#1D4ED8"/>
+            <circle cx="66" cy="12" r="3.3" fill="#0B2545"/>
+            <circle cx="90" cy="21" r="2.8" fill="#1D4ED8"/>
+            <circle cx="24" cy="31" r="2.5" fill="#0B2545"/>
+            <circle cx="108" cy="31" r="2.5" fill="#0B2545"/>
+            <text x="66" y="38" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-weight="800" font-size="13.5" fill="#0B2545" letter-spacing="0.5">tereconet</text>
+            <text x="66" y="44" text-anchor="middle" font-family="'Plus Jakarta Sans', sans-serif" font-weight="600" font-size="4.3" fill="#475569" letter-spacing="0.9">TESOL RESEARCH COLLABORATION NETWORK</text>
+          </svg>
+        </div>
+        <span class="brand-divider"></span>
+        <div class="brand-titles">
+          <div class="portal-title" id="headerPortalTitle">Research Collaboration Portal</div>
+          <div class="portal-subtitle" id="headerPortalSubtitle">Multi-Domain Research Project &amp; Open Peer-Review Workspace</div>
+        </div>
+      </a>
+
+      <div class="header-actions">
+        <button type="button" class="btn btn-ghost btn-sm hidden" id="btnApiConfig" title="Configure Backend Web App URL">
+          API Setup
+        </button>
+
+        <!-- Signed-Out Action -->
+        <div id="authSignedOutBox">
+          <button type="button" class="btn btn-navy" id="btnOpenSignIn">Sign in</button>
+        </div>
+
+        <!-- Signed-In Action Cluster -->
+        <div id="authSignedInBox" class="signed-in-cluster hidden">
+          <span class="role-chip" id="headerUserRoleBadge">Member</span>
+          <button type="button" class="btn btn-outline btn-sm" id="btnOpenMyProfile" title="Edit how your Researcher Profile appears">
+            <span id="headerUserName">My Profile</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnSignOut">Sign out</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PRIMARY NAVIGATION BAR (Public Tabs + Authenticated Workspace Tabs) -->
+    <nav class="subnav-bar" aria-label="Portal Navigation">
+      <div class="subnav-inner">
+        <div class="nav-group">
+          <button type="button" class="nav-tab active" data-view="overview">Overview</button>
+          <button type="button" class="nav-tab" data-view="domains">Research Domains</button>
+          <button type="button" class="nav-tab" data-view="news">Group News</button>
+          <button type="button" class="nav-tab" data-view="researchers">Researcher Profiles</button>
+        </div>
+        <div class="nav-group nav-group-auth hidden" id="authNavTabs">
+          <span class="nav-separator"></span>
+          <button type="button" class="nav-tab" data-view="workspace">
+            My Workspace
+            <span class="nav-badge hidden" id="badgePendingInvites">0</span>
+          </button>
+          <button type="button" class="nav-tab" data-view="reviews">
+            Open Peer Review
+            <span class="nav-badge nav-badge-blue hidden" id="badgeOpenCalls">0</span>
+          </button>
+          <button type="button" class="nav-tab hidden" data-view="domainAdmin" id="tabDomainAdmin">Domain Console</button>
+          <button type="button" class="nav-tab hidden" data-view="globalAdmin" id="tabGlobalAdmin">Global Admin</button>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <!-- GLOBAL STATUS / TOAST BANNER -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- MAIN CONTENT CONTAINER -->
+  <main class="page-container">
+    <!-- API URL Setup Banner (Shown only if TRCP_API_URL is blank and not set in localStorage) -->
+    <section id="apiSetupBanner" class="card card-callout hidden">
+      <div class="callout-flex">
+        <div>
+          <h3 class="card-title">Connect Google Apps Script Backend</h3>
+          <p class="text-muted text-sm">
+            No Web App URL is configured in <code>app.js</code> yet. Paste your deployed Apps Script <code>/exec</code> URL below to connect immediately (saved locally in this browser), or set <code>DEFAULT_API_URL</code> at the top of <code>app.js</code> before pushing to GitHub Pages.
+          </p>
+        </div>
+        <div class="api-input-row">
+          <input type="url" id="inputRuntimeApiUrl" class="form-input" placeholder="https://script.google.com/macros/s/.../exec" />
+          <button type="button" class="btn btn-navy" id="btnSaveRuntimeApiUrl">Connect</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PENDING GROUP INVITATION BANNER (Shown everywhere when logged-in user has PendingConsent) -->
+    <section id="globalInviteBanner" class="invite-alert-stack hidden"></section>
+
+    <!-- LOADING INDICATOR -->
+    <div id="initialLoader" class="loader-box">
+      <div class="spinner"></div>
+      <span>Loading TERECONET Research Collaboration Portal…</span>
+    </div>
+
+    <!-- =====================================================================
+         VIEW 1: PUBLIC OVERVIEW & GLOBAL ANNOUNCEMENTS
+         ===================================================================== -->
+    <section id="view-overview" class="portal-view hidden">
+      <div class="hero-header-row">
+        <div>
+          <h1 class="hero-heading" id="overviewHeroTitle">TERECONET Research Collaboration Portal</h1>
+          <p class="hero-lead">
+            A structured scholarly workspace supporting TERECONET research domains from topic incubation and CRediT role planning to collegial cross-domain open peer review, grant readiness, and publication archival.
+          </p>
+        </div>
+        <span class="status-pill status-pill-green">
+          <span class="status-dot"></span> Active • Multi-Domain Collaboration
+        </span>
+      </div>
+
+      <div class="asymmetric-grid">
+        <!-- Left Main Column -->
+        <div class="main-col">
+          <!-- Global Announcements Card -->
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <div class="eyebrow">Network Bulletin</div>
+                <h2 class="section-title">Global Announcements</h2>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm hidden" id="btnNewGlobalAnnouncement">
+                + Post Announcement
+              </button>
+            </div>
+            <div id="overviewAnnouncementsList" class="stack-list"></div>
+          </div>
+
+          <!-- Active Research Domains Preview -->
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <div class="eyebrow">Scholarly Communities</div>
+                <h2 class="section-title">Active Research Domains</h2>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" data-goto-view="domains">View All Domains →</button>
+            </div>
+            <div id="overviewDomainsList" class="domain-cards-grid"></div>
+          </div>
+        </div>
+
+        <!-- Right Metadata Sidebar (Matching Grant Portal Right Cards) -->
+        <aside class="side-col">
+          <div class="card card-shaded-top">
+            <div class="side-card-head">
+              <h3 class="side-card-title">Collaboration Overview</h3>
+              <span class="mono-tag">TRCP</span>
+            </div>
+            <div class="kv-list">
+              <div class="kv-row">
+                <span class="kv-label">Active Domains</span>
+                <span class="kv-val mono-num" id="statDomainCount">0</span>
+              </div>
+              <div class="kv-row">
+                <span class="kv-label">Active Projects</span>
+                <span class="kv-val mono-num" id="statProjectCount">0</span>
+              </div>
+              <div class="kv-row">
+                <span class="kv-label">Directory Researchers</span>
+                <span class="kv-val mono-num" id="statResearcherCount">0</span>
+              </div>
+              <div class="kv-row">
+                <span class="kv-label">Internal Screening</span>
+                <span class="kv-val">Open Cross-Domain</span>
+              </div>
+              <div class="kv-row">
+                <span class="kv-label">Role Attribution</span>
+                <span class="kv-val">ANSI/NISO CRediT</span>
+              </div>
+            </div>
+            <div class="legend-dots-row">
+              <span><i class="dot dot-green"></i> Ideation &amp; Review</span>
+              <span><i class="dot dot-blue"></i> Execution</span>
+              <span><i class="dot dot-slate"></i> Published</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="side-card-head">
+              <h3 class="side-card-title">Workflow &amp; Grant Bridge</h3>
+            </div>
+            <ul class="check-list">
+              <li><strong>Domain &amp; Topic Subgroups:</strong> Researchers collaborate in thematic subgroups, pinning shared Google Drive folders and CRediT tasks.</li>
+              <li><strong>Collegial Open Peer Review:</strong> Project Leaders post in-system proposals for open cross-domain feedback or direct colleague review.</li>
+              <li><strong>Separate Grant Evaluation:</strong> Following peer feedback, teams apply for seed funding on <a href="https://funding.tereconet.com" target="_blank" rel="noopener" id="sidebarFundingLink" class="text-link">funding.tereconet.com</a> (evaluated independently via double-blind review).</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <div class="side-card-head">
+              <h3 class="side-card-title">Latest Group News</h3>
+              <button type="button" class="btn-inline-link" data-goto-view="news">All News</button>
+            </div>
+            <div id="overviewRecentNewsList" class="compact-news-list"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         VIEW 2: ACTIVE RESEARCH DOMAINS
+         ===================================================================== -->
+    <section id="view-domains" class="portal-view hidden">
+      <div class="view-top-bar">
+        <div>
+          <div class="eyebrow">TERECONET Research Structure</div>
+          <h1 class="page-title">Active Research Domains &amp; Projects</h1>
+          <p class="text-muted">Explore TERECONET thematic research groups, domain leadership, and ongoing topic subgroups.</p>
+        </div>
+        <button type="button" class="btn btn-navy hidden" id="btnAdminCreateDomain">+ New Research Domain</button>
+      </div>
+      <div id="domainsFullContainer" class="stack-list-lg"></div>
+    </section>
+
+    <!-- =====================================================================
+         VIEW 3: GROUP NEWS & OUTPUT FEED
+         ===================================================================== -->
+    <section id="view-news" class="portal-view hidden">
+      <div class="view-top-bar">
+        <div>
+          <div class="eyebrow">Domain Updates &amp; Milestones</div>
+          <h1 class="page-title">Group News &amp; Scholarly Outputs</h1>
+          <p class="text-muted">Updates, reading highlights, grant milestones, and publications shared by TERECONET Research Groups.</p>
+        </div>
+        <div class="toolbar-controls">
+          <select id="filterNewsDomain" class="form-select">
+            <option value="">All Research Domains</option>
+          </select>
+          <button type="button" class="btn btn-navy hidden" id="btnPostGroupNews">+ Post Group News</button>
+        </div>
+      </div>
+      <div id="groupNewsFullList" class="stack-list"></div>
+    </section>
+
+    <!-- =====================================================================
+         VIEW 4: PUBLIC RESEARCHER PROFILES DIRECTORY
+         ===================================================================== -->
+    <section id="view-researchers" class="portal-view hidden">
+      <div class="view-top-bar">
+        <div>
+          <div class="eyebrow">Scholarly Directory</div>
+          <h1 class="page-title">TERECONET Researcher Profiles</h1>
+          <p class="text-muted">Active researchers across TERECONET domains. Members can sign in at any time to customize how their profile appears here.</p>
+        </div>
+        <div class="toolbar-controls">
+          <input type="search" id="searchResearchersInput" class="form-input" placeholder="Search name, affiliation, keywords…" />
+          <select id="filterResearchersDomain" class="form-select">
+            <option value="">All Domains</option>
+          </select>
+        </div>
+      </div>
+      <div id="researchersGrid" class="researchers-grid"></div>
+    </section>
+
+    <!-- =====================================================================
+         VIEW 5: MY WORKSPACE (AUTHENTICATED MEMBER DASHBOARD)
+         ===================================================================== -->
+    <section id="view-workspace" class="portal-view hidden">
+      <div class="view-top-bar">
+        <div>
+          <div class="eyebrow">Personal Scholarly Hub</div>
+          <h1 class="page-title" id="workspaceGreetingTitle">My Workspace</h1>
+          <p class="text-muted">Manage your Researcher Profile, domain memberships, active CRediT projects, and collegial peer reviews.</p>
+        </div>
+        <div class="toolbar-controls">
+          <button type="button" class="btn btn-outline" id="btnWorkspaceEditProfile">Edit Researcher Profile</button>
+          <button type="button" class="btn btn-ghost" id="btnRefreshWorkspace">↻ Refresh</button>
+        </div>
+      </div>
+
+      <div class="asymmetric-grid">
+        <div class="main-col">
+          <!-- My Projects List -->
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <div class="eyebrow">Topic Subgroups &amp; Studies</div>
+                <h2 class="section-title">My Projects</h2>
+              </div>
+              <select id="filterMyProjectsStage" class="form-select form-select-sm">
+                <option value="">All Lifecycle Stages</option>
+              </select>
+            </div>
+            <div id="myProjectsList" class="stack-list"></div>
+          </div>
+
+          <!-- My Peer Review Assignments -->
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <div class="eyebrow">Cross-Domain Collegial Feedback</div>
+                <h2 class="section-title">My Peer-Review Assignments</h2>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" data-goto-view="reviews">Browse Open Review Board →</button>
+            </div>
+            <div id="myReviewsList" class="stack-list"></div>
+          </div>
+        </div>
+
+        <aside class="side-col">
+          <!-- My Profile Snapshot Card -->
+          <div class="card card-shaded-top">
+            <div class="side-card-head">
+              <h3 class="side-card-title">My Researcher Card</h3>
+              <button type="button" class="btn-inline-link" id="btnSideEditProfile">Edit</button>
+            </div>
+            <div id="myProfileSnapshotBox"></div>
+          </div>
+
+          <!-- My Research Domains -->
+          <div class="card">
+            <div class="side-card-head">
+              <h3 class="side-card-title">My Research Domains</h3>
+            </div>
+            <div id="myDomainsList" class="stack-list-sm"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         VIEW 6: SINGLE PROJECT WORKSPACE (LEAN ADMIN + CRediT + PEER REVIEW)
+         ===================================================================== -->
+    <section id="view-projectDetail" class="portal-view hidden">
+      <div class="breadcrumb-bar">
+        <button type="button" class="btn btn-ghost btn-sm" id="btnBackToWorkspace">← Back to My Workspace</button>
+        <span class="mono-tag" id="projDetailDomainTag">DOMAIN</span>
+      </div>
+
+      <!-- Read-only Archive Notice if Stage 6 -->
+      <div id="projDismissedBanner" class="alert-banner alert-slate hidden">
+        <strong>Archived / Dismissed Project:</strong> This project has completed its lifecycle and is preserved in read-only archival mode. Group Leaders or Global Admins can reopen the stage if amendments are required.
+      </div>
+
+      <!-- Project Header Card -->
+      <div class="card project-hero-card">
+        <div class="project-hero-top">
+          <div>
+            <div class="badge-row">
+              <span class="mono-badge" id="projDetailCode">PRJ-01</span>
+              <span class="status-pill status-pill-blue" id="projDetailStageBadge">1. Ideation &amp; Literature</span>
+            </div>
+            <h1 class="project-main-title" id="projDetailTitle">Project Title</h1>
+            <p class="project-summary-text" id="projDetailSummary"></p>
+          </div>
+          <div class="project-hero-actions">
+            <a href="#" target="_blank" rel="noopener" class="btn btn-navy hidden" id="btnOpenMasterDrive">
+              Open Master Google Drive ↗
+            </a>
+            <button type="button" class="btn btn-outline hidden" id="btnEditProjectMeta">
+              Edit Project Details
+            </button>
+          </div>
+        </div>
+
+        <!-- 6-Stage Lifecycle Bar -->
+        <div class="stage-stepper" id="projStageStepper"></div>
+
+        <!-- External Bridges Strip (Funding & Publication Metadata) -->
+        <div class="project-meta-strip" id="projMetaStrip"></div>
+      </div>
+
+      <!-- Sub-tabs inside Project Workspace -->
+      <div class="inner-tabs" id="projectInnerTabs">
+        <button type="button" class="inner-tab active" data-ptab="roster">Team &amp; CRediT Roles</button>
+        <button type="button" class="inner-tab" data-ptab="tasks">CRediT Tasks &amp; Milestones</button>
+        <button type="button" class="inner-tab" data-ptab="links">Pinned Drive Links</button>
+        <button type="button" class="inner-tab" data-ptab="decisions">Meeting Decisions</button>
+        <button type="button" class="inner-tab" data-ptab="proposals">Proposals &amp; Open Peer Review</button>
+      </div>
+
+      <!-- TAB A: TEAM ROSTER & 14-ROLE CRediT TAXONOMY -->
+      <div id="ptab-roster" class="ptab-pane">
+        <div class="card">
+          <div class="card-header-row">
+            <div>
+              <div class="eyebrow">ANSI/NISO Z39.104 Contributor Roles Taxonomy</div>
+              <h2 class="section-title">Project Team &amp; CRediT Attribution</h2>
+            </div>
+            <div class="toolbar-controls">
+              <button type="button" class="btn btn-outline btn-sm hidden" id="btnEditAuthorshipNote">Edit Authorship Note</button>
+              <button type="button" class="btn btn-navy btn-sm hidden" id="btnAddProjectMember">+ Add Domain Member</button>
+            </div>
+          </div>
+          <div class="callout-note" id="projAuthorshipNoteBox"></div>
+          <div id="projRosterTableWrap" class="table-responsive"></div>
+        </div>
+      </div>
+
+      <!-- TAB B: CRediT-TAGGED TASKS & MILESTONES -->
+      <div id="ptab-tasks" class="ptab-pane hidden">
+        <div class="card">
+          <div class="card-header-row">
+            <div>
+              <div class="eyebrow">Actionable Deliverables Mapped to CRediT</div>
+              <h2 class="section-title">CRediT Tasks &amp; Milestones</h2>
+            </div>
+            <button type="button" class="btn btn-navy btn-sm hidden" id="btnAddTaskMilestone">+ Add Task / Milestone</button>
+          </div>
+          <div id="projTasksList" class="stack-list"></div>
+        </div>
+      </div>
+
+      <!-- TAB C: PINNED GOOGLE DRIVE / DOCS LINKS -->
+      <div id="ptab-links" class="ptab-pane hidden">
+        <div class="card">
+          <div class="card-header-row">
+            <div>
+              <div class="eyebrow">Zero-Expiry Working Documents</div>
+              <h2 class="section-title">Pinned Google Drive &amp; Docs Links</h2>
+            </div>
+            <button type="button" class="btn btn-navy btn-sm hidden" id="btnAddPinnedLink">+ Pin Drive / Docs Link</button>
+          </div>
+          <p class="text-muted text-sm mb-12">
+            All heavy manuscripts, PDFs, datasets, and ethics forms remain in Google Drive. Ensure link sharing permissions are enabled for collaborators before pinning.
+          </p>
+          <div id="projLinksList" class="stack-list"></div>
+        </div>
+      </div>
+
+      <!-- TAB D: MEETING DECISION BULLETIN -->
+      <div id="ptab-decisions" class="ptab-pane hidden">
+        <div class="card">
+          <div class="card-header-row">
+            <div>
+              <div class="eyebrow">Anti-Zalo Institutional Memory</div>
+              <h2 class="section-title">Meeting Decision Logs</h2>
+            </div>
+            <button type="button" class="btn btn-navy btn-sm hidden" id="btnAddDecisionLog">+ Log Meeting Decision</button>
+          </div>
+          <div id="projDecisionsList" class="stack-list"></div>
+        </div>
+      </div>
+
+      <!-- TAB E: IN-SYSTEM PROPOSALS & NAMED OPEN PEER REVIEW -->
+      <div id="ptab-proposals" class="ptab-pane hidden">
+        <!-- Persistent Funding Disclaimer Notice -->
+        <div class="alert-banner alert-amber" id="projFundingDisclaimerBox"></div>
+
+        <div class="card">
+          <div class="card-header-row">
+            <div>
+              <div class="eyebrow">Internal Collegial Screening</div>
+              <h2 class="section-title">Project Proposals &amp; Open Peer Reviews</h2>
+            </div>
+            <button type="button" class="btn btn-navy btn-sm hidden" id="btnCreateProposalRound">+ Draft New Proposal Round</button>
+          </div>
+          <div id="projProposalsContainer" class="stack-list-lg"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         VIEW 7: CROSS-DOMAIN OPEN PEER-REVIEW BOARD
+         ===================================================================== -->
+    <section id="view-reviews" class="portal-view hidden">
+      <div class="view-top-bar">
+        <div>
+          <div class="eyebrow">Cross-Domain Collegial Screening</div>
+          <h1 class="page-title">Open Peer-Review Board</h1>
+          <p class="text-muted">Browse proposals open for review across all TERECONET Research Domains, claim an open slot, and contribute named developmental feedback.</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="btnRefreshReviewBoard">↻ Refresh Calls</button>
+      </div>
+      <div id="openReviewBoardList" class="stack-list"></div>
+    </section>
+
+    <!-- =====================================================================
+         VIEW 8: DOMAIN / GROUP LEADER CONSOLE
+         ===================================================================== -->
+    <section id="view-domainAdmin" class="portal-view hidden">
+      <div class="view-top-bar">
+        <div>
+          <div class="eyebrow">Domain Leadership &amp; Email Dispatch</div>
+          <h1 class="page-title">Research Domain Console</h1>
+          <p class="text-muted">Invite/draw researchers (consent-based), manage domain projects, post Group News, and dispatch outbound notification emails from <code>tereconet.management@gmail.com</code>.</p>
+        </div>
+        <div class="toolbar-controls">
+          <span class="mono-tag" id="domainMailQuotaBadge" title="Remaining daily Gmail recipients">Mail Quota: --</span>
+          <select id="selectManagedDomain" class="form-select"></select>
+          <button type="button" class="btn btn-outline btn-sm" id="btnEditManagedDomain">Edit Domain Info</button>
+        </div>
+      </div>
+
+      <div class="asymmetric-grid">
+        <div class="main-col">
+          <!-- Domain Projects Management -->
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <div class="eyebrow">Topic Subgroups</div>
+                <h2 class="section-title">Domain Projects</h2>
+              </div>
+              <button type="button" class="btn btn-navy btn-sm" id="btnCreateDomainProject">+ Create Project Workspace</button>
+            </div>
+            <div id="domainAdminProjectsList" class="stack-list"></div>
+          </div>
+
+          <!-- Domain Roster & Consent Status -->
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <div class="eyebrow">Domain Membership</div>
+                <h2 class="section-title">Group Roster &amp; Invitation Status</h2>
+              </div>
+              <button type="button" class="btn btn-navy btn-sm" id="btnInviteDomainMember">+ Invite / Draw Researcher</button>
+            </div>
+            <div id="domainAdminRosterTable" class="table-responsive"></div>
+          </div>
+        </div>
+
+        <aside class="side-col">
+          <!-- Quick Group News Publisher -->
+          <div class="card card-shaded-top">
+            <div class="side-card-head">
+              <h3 class="side-card-title">Domain News &amp; Email Governance</h3>
+            </div>
+            <p class="text-muted text-sm">
+              Outbound emails from <code>tereconet.management@gmail.com</code> are strictly triggered by Group Leader and Global Admin actions:
+            </p>
+            <ul class="check-list text-sm">
+              <li><strong>Invite / Draw Researcher:</strong> Sends consent link to click <em>Agree</em>.</li>
+              <li><strong>Create Project &amp; Appoint Leader:</strong> Notifies appointed Project Leader.</li>
+              <li><strong>Open any Project → Proposals Tab:</strong> Dispatch batched BCC Open Review Broadcasts or Direct Reviewer email invites.</li>
+            </ul>
+            <button type="button" class="btn btn-outline btn-block mt-12" id="btnDomainQuickPostNews">+ Publish Group News Item</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         VIEW 9: GLOBAL ADMIN CONSOLE
+         ===================================================================== -->
+    <section id="view-globalAdmin" class="portal-view hidden">
+      <div class="view-top-bar">
+        <div>
+          <div class="eyebrow">Platform Administration</div>
+          <h1 class="page-title">Global Admin Console</h1>
+          <p class="text-muted">Manage all TERECONET Research Domains, registered user accounts, Global Announcements, and system configuration.</p>
+        </div>
+        <div class="toolbar-controls">
+          <span class="mono-tag" id="adminMailQuotaBadge">Mail Quota: --</span>
+          <button type="button" class="btn btn-navy btn-sm" id="btnAdminNewDomainTop">+ Create Research Domain</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnAdminPreAddUser">+ Pre-Register / Edit User</button>
+        </div>
+      </div>
+
+      <div class="inner-tabs" id="adminInnerTabs">
+        <button type="button" class="inner-tab active" data-atab="users">All Users &amp; Global Roles</button>
+        <button type="button" class="inner-tab" data-atab="domains">Research Domains</button>
+        <button type="button" class="inner-tab" data-atab="posts">All Announcements &amp; News</button>
+        <button type="button" class="inner-tab" data-atab="settings">Portal Settings</button>
+      </div>
+
+      <div id="atab-users" class="atab-pane">
+        <div class="card">
+          <div class="card-header-row">
+            <h2 class="section-title">Registered &amp; Pre-Listed Users</h2>
+            <input type="search" id="adminUserSearchInput" class="form-input form-input-sm" placeholder="Filter by name, email, affiliation…" />
+          </div>
+          <div id="adminUsersTableWrap" class="table-responsive"></div>
+        </div>
+      </div>
+
+      <div id="atab-domains" class="atab-pane hidden">
+        <div class="card">
+          <div class="card-header-row">
+            <h2 class="section-title">All Research Domains</h2>
+            <button type="button" class="btn btn-navy btn-sm" id="btnAdminNewDomainTab">+ New Domain</button>
+          </div>
+          <div id="adminDomainsTableWrap" class="table-responsive"></div>
+        </div>
+      </div>
+
+      <div id="atab-posts" class="atab-pane hidden">
+        <div class="card">
+          <div class="card-header-row">
+            <h2 class="section-title">Front-Page Announcements &amp; Group News</h2>
+            <button type="button" class="btn btn-navy btn-sm" id="btnAdminNewGlobalPost">+ Post Global Announcement</button>
+          </div>
+          <div id="adminPostsListWrap" class="stack-list"></div>
+        </div>
+      </div>
+
+      <div id="atab-settings" class="atab-pane hidden">
+        <div class="card">
+          <div class="card-header-row">
+            <h2 class="section-title">Portal Configuration (`Settings` Sheet)</h2>
+          </div>
+          <form id="formAdminSettings" class="form-grid"></form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>
+        <strong>TERECONET Research Collaboration Portal</strong> • TESOL Research Collaboration Network
+      </div>
+      <div class="footer-links">
+        <a href="https://tereconet.com" target="_blank" rel="noopener">tereconet.com</a>
+        <span>•</span>
+        <a href="https://funding.tereconet.com" target="_blank" rel="noopener" id="footerFundingLink">funding.tereconet.com</a>
+        <span>•</span>
+        <span id="footerContactEmail">tereconet.management@gmail.com</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- =======================================================================
+       UNIVERSAL MODAL OVERLAY (For Sign-In, Profile Edit, Full CRUD Forms & Proposal Reader)
+       ======================================================================= -->
+  <div id="modalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-panel" id="modalPanel">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modalTitle">Modal Title</h3>
+        <button type="button" class="modal-close" id="btnCloseModal" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
