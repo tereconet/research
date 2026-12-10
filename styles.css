@@ -114,10 +114,11 @@ code {
   text-decoration: none !important;
 }
 
-.logo-svg {
-  width: 124px;
-  height: 43px;
+.logo-svg, .logo-img {
+  width: 112px;
+  height: 52px;
   display: block;
+  object-fit: contain;
 }
 
 .brand-divider {
