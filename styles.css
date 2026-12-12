@@ -1,7 +1,7 @@
 /* ============================================================================
- * TERECONET RESEARCH COLLABORATION PORTAL (TRCP)
+ * TERECONET RESEARCH COLLABORATION PORTAL (TRCP) — v3.0
  * styles.css — Academic Bluescale & Light-Gray Design System
- * Aligned with TERECONET Research Grant Portal UI
+ * Aligned with TERECONET Research Grant Portal (TRGARS) UI
  * ============================================================================ */
 
 :root {
@@ -10,6 +10,7 @@
   --navy-800: #13315C;
   --blue-700: #1D4ED8;
   --blue-600: #2563EB;
+  --blue-200: #BFDBFE;
   --blue-100: #DBEAFE;
   --blue-50:  #EFF6FF;
 
@@ -32,6 +33,7 @@
   --green-50:  #ECFDF5;
 
   --amber-800: #92400E;
+  --amber-700: #B45309;
   --amber-300: #FCD34D;
   --amber-50:  #FFFBEB;
 
@@ -39,11 +41,11 @@
   --red-200:   #FECACA;
   --red-50:    #FEF2F2;
 
-  --radius-lg: 12px;
-  --radius-md: 8px;
-  --radius-sm: 6px;
+  --radius-lg: 10px;
+  --radius-md: 7px;
+  --radius-sm: 5px;
   --shadow-card: 0 1px 3px rgba(11, 37, 69, 0.05), 0 1px 2px rgba(11, 37, 69, 0.03);
-  --shadow-modal: 0 20px 35px -10px rgba(11, 37, 69, 0.22);
+  --shadow-modal: 0 20px 35px -10px rgba(11, 37, 69, 0.24);
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -55,7 +57,7 @@
 html, body {
   margin: 0;
   padding: 0;
-  background-color: var(--slate-50);
+  background-color: var(--slate-100);
   color: var(--slate-800);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -161,12 +163,11 @@ code {
   border-radius: 999px;
   background: var(--blue-50);
   color: var(--blue-700);
-  border: 1px solid var(--blue-100);
+  border: 1px solid var(--blue-200);
 }
 
-/* Sub-navigation Tabs */
 .subnav-bar {
-  background: var(--slate-100);
+  background: var(--slate-50);
   border-top: 1px solid var(--slate-200);
 }
 
@@ -215,12 +216,12 @@ code {
 
 .nav-tab:hover {
   color: var(--navy-900);
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.7);
 }
 
 .nav-tab.active {
   color: var(--navy-950);
-  border-bottom-color: var(--navy-950);
+  border-bottom-color: var(--blue-700);
   background: var(--white);
 }
 
@@ -240,7 +241,7 @@ code {
 }
 
 /* ==========================================================================
- * LAYOUT & CARDS (Clear Borders + Shaded Hierarchy)
+ * LAYOUT & CARDS (Clear Borders + Shaded Bluescale Hierarchy)
  * ========================================================================== */
 .page-container {
   max-width: 1220px;
@@ -256,7 +257,7 @@ code {
   gap: 20px;
   padding-bottom: 20px;
   margin-bottom: 22px;
-  border-bottom: 1px solid var(--slate-200);
+  border-bottom: 1px solid var(--slate-300);
   flex-wrap: wrap;
 }
 
@@ -298,6 +299,12 @@ code {
 
 .card-shaded-top {
   border-top: 3.5px solid var(--navy-900);
+}
+
+.card-approval-queue {
+  border-color: #93C5FD;
+  border-top: 3.5px solid var(--blue-700);
+  background: linear-gradient(180deg, #F5F9FF 0%, #FFFFFF 58px);
 }
 
 .card-callout {
@@ -365,6 +372,9 @@ code {
   font-size: 18px;
   font-weight: 700;
   color: var(--navy-900);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .card-title {
@@ -390,7 +400,6 @@ code {
   color: var(--navy-900);
 }
 
-/* Key-Value Metadata Rows (Grant Overview style) */
 .kv-list {
   display: flex;
   flex-direction: column;
@@ -429,12 +438,13 @@ code {
   background: var(--slate-100);
   border: 1px solid var(--slate-300);
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: 5px;
 }
 
 .mono-badge {
   color: var(--navy-900);
-  background: var(--slate-150);
+  background: var(--blue-50);
+  border-color: var(--blue-200);
 }
 
 .legend-dots-row {
@@ -485,15 +495,15 @@ code {
 }
 
 /* ==========================================================================
- * STATUS PILLS & BADGES
+ * STATUS PILLS, STALLED RADAR & CRediT CHIPS
  * ========================================================================== */
 .status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 12.5px;
+  gap: 6px;
+  font-size: 12px;
   font-weight: 600;
-  padding: 5px 12px;
+  padding: 4px 11px;
   border-radius: 999px;
   white-space: nowrap;
 }
@@ -507,13 +517,19 @@ code {
 .status-pill-blue {
   background: var(--blue-50);
   color: var(--blue-700);
-  border: 1px solid var(--blue-100);
+  border: 1px solid var(--blue-200);
 }
 
 .status-pill-amber {
   background: var(--amber-50);
   color: var(--amber-800);
   border: 1px solid var(--amber-300);
+}
+
+.status-pill-red {
+  background: var(--red-50);
+  color: var(--red-700);
+  border: 1px solid var(--red-200);
 }
 
 .status-pill-slate {
@@ -534,7 +550,7 @@ code {
   font-size: 11.5px;
   font-weight: 600;
   padding: 2px 8px;
-  border-radius: 5px;
+  border-radius: 4px;
   background: var(--slate-100);
   color: var(--navy-800);
   border: 1px solid var(--slate-300);
@@ -544,11 +560,11 @@ code {
 .credit-chip-blue {
   background: var(--blue-50);
   color: var(--blue-700);
-  border-color: var(--blue-100);
+  border-color: var(--blue-200);
 }
 
 /* ==========================================================================
- * SUB-CARDS, ITEM ROWS & GRIDS
+ * SUB-CARDS, REQUEST ITEMS & GRIDS
  * ========================================================================== */
 .stack-list {
   display: flex;
@@ -586,6 +602,11 @@ code {
   border-left: 4px solid var(--blue-700);
 }
 
+.subcard-stalled {
+  border-left: 4px solid var(--amber-700);
+  background: #FFFDF7;
+}
+
 .subcard-top {
   display: flex;
   align-items: flex-start;
@@ -609,6 +630,17 @@ code {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 8px;
+}
+
+.request-note-quote {
+  margin-top: 8px;
+  padding: 9px 12px;
+  background: var(--white);
+  border: 1px solid var(--blue-200);
+  border-left: 3px solid var(--blue-700);
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--slate-700);
 }
 
 .domain-cards-grid {
@@ -707,6 +739,12 @@ code {
   box-shadow: var(--shadow-card);
 }
 
+.invite-banner-subgroup {
+  border-color: var(--navy-900);
+  border-left-color: var(--navy-900);
+  background: #F8FAFF;
+}
+
 .alert-banner {
   border-radius: var(--radius-md);
   padding: 14px 18px;
@@ -722,19 +760,19 @@ code {
 }
 
 .alert-slate {
-  background: var(--slate-100);
+  background: var(--slate-50);
   border-color: var(--slate-300);
   color: var(--slate-700);
 }
 
 .callout-note {
-  background: var(--slate-100);
-  border: 1px solid var(--slate-300);
+  background: var(--blue-50);
+  border: 1px solid var(--blue-200);
   border-left: 4px solid var(--navy-900);
   padding: 12px 16px;
   border-radius: var(--radius-sm);
   font-size: 13.5px;
-  color: var(--slate-700);
+  color: var(--slate-800);
   margin-bottom: 16px;
 }
 
@@ -745,6 +783,8 @@ code {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
   margin-bottom: 14px;
 }
 
@@ -784,7 +824,7 @@ code {
 
 .project-hero-actions {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
@@ -825,14 +865,14 @@ code {
   cursor: pointer;
 }
 .stage-step.clickable:hover:not(.current) {
-  border-color: var(--navy-900);
-  color: var(--navy-900);
+  border-color: var(--blue-700);
+  color: var(--blue-700);
 }
 
 .project-meta-strip {
   margin-top: 16px;
   padding: 12px 16px;
-  background: var(--slate-100);
+  background: var(--slate-50);
   border: 1px solid var(--slate-200);
   border-radius: var(--radius-md);
   display: flex;
@@ -851,10 +891,10 @@ code {
 
 .inner-tab {
   appearance: none;
-  background: var(--slate-100);
+  background: var(--slate-50);
   border: 1px solid var(--slate-300);
   border-bottom: none;
-  border-radius: 8px 8px 0 0;
+  border-radius: 7px 7px 0 0;
   padding: 10px 16px;
   font-family: var(--font-sans);
   font-size: 13.5px;
@@ -873,11 +913,11 @@ code {
   background: var(--white);
   color: var(--navy-950);
   border-color: var(--slate-300);
-  box-shadow: inset 0 2.5px 0 var(--navy-950);
+  box-shadow: inset 0 2.5px 0 var(--blue-700);
 }
 
 /* ==========================================================================
- * TABLES
+ * TABLES (Ice-Tinted Header Matching TRGARS Bluescale)
  * ========================================================================== */
 .table-responsive {
   width: 100%;
@@ -893,7 +933,7 @@ code {
 .data-table th {
   text-align: left;
   padding: 10px 12px;
-  background: var(--slate-100);
+  background: var(--blue-50);
   color: var(--navy-900);
   font-weight: 700;
   border-top: 1px solid var(--slate-300);
@@ -946,7 +986,7 @@ code {
 .btn-xs {
   font-size: 12px;
   padding: 4px 9px;
-  border-radius: 5px;
+  border-radius: 4px;
 }
 
 .btn-block {
@@ -959,8 +999,8 @@ code {
   border-color: var(--navy-950);
 }
 .btn-navy:hover:not(:disabled) {
-  background: var(--navy-800);
-  border-color: var(--navy-800);
+  background: var(--blue-700);
+  border-color: var(--blue-700);
 }
 
 .btn-outline {
@@ -969,7 +1009,7 @@ code {
   border-color: var(--slate-300);
 }
 .btn-outline:hover:not(:disabled) {
-  background: var(--slate-100);
+  background: var(--slate-50);
   border-color: var(--navy-800);
 }
 
@@ -979,7 +1019,7 @@ code {
   border-color: transparent;
 }
 .btn-ghost:hover:not(:disabled) {
-  background: var(--slate-100);
+  background: var(--slate-200);
   color: var(--navy-900);
 }
 
@@ -1017,11 +1057,10 @@ code {
 .toolbar-controls {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
-/* Form Elements */
 .form-grid {
   display: flex;
   flex-direction: column;
@@ -1079,7 +1118,20 @@ code {
   line-height: 1.55;
 }
 
-/* 14-Role CRediT Checkbox Grid */
+.export-pre-box {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  background: var(--slate-50);
+  border: 1px solid var(--slate-300);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  max-height: 380px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  color: var(--slate-900);
+}
+
 .credit-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
@@ -1092,11 +1144,14 @@ code {
 
 .credit-check-item {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   font-size: 13px;
   color: var(--slate-800);
   cursor: pointer;
+}
+.credit-check-item input[type="checkbox"] {
+  margin-top: 3px;
 }
 
 .share-guard-box {
@@ -1145,7 +1200,7 @@ code {
 .modal-header {
   padding: 16px 22px;
   border-bottom: 1px solid var(--slate-200);
-  background: var(--slate-50);
+  background: var(--blue-50);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   display: flex;
   align-items: center;
@@ -1185,7 +1240,6 @@ code {
   border-top: 1px solid var(--slate-200);
 }
 
-/* Toast Notifications */
 .toast-container {
   position: fixed;
   bottom: 22px;
@@ -1194,7 +1248,7 @@ code {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-width: 400px;
+  max-width: 410px;
 }
 
 .toast {
@@ -1215,7 +1269,6 @@ code {
   border-left-color: #34D399;
 }
 
-/* Loader & Empty States */
 .loader-box {
   display: flex;
   align-items: center;
@@ -1240,7 +1293,7 @@ code {
 }
 
 .empty-state {
-  padding: 28px 18px;
+  padding: 26px 18px;
   text-align: center;
   background: var(--slate-50);
   border: 1px dashed var(--slate-300);
@@ -1249,7 +1302,6 @@ code {
   font-size: 14px;
 }
 
-/* Utilities */
 .text-muted { color: var(--slate-500); margin: 4px 0 0; }
 .text-sm { font-size: 13.2px; }
 .text-xs { font-size: 12px; }
@@ -1258,7 +1310,6 @@ code {
 .mb-12 { margin-bottom: 12px; }
 .pre-line { white-space: pre-line; }
 
-/* Footer */
 .site-footer {
   background: var(--white);
   border-top: 1px solid var(--slate-300);
@@ -1284,7 +1335,6 @@ code {
   flex-wrap: wrap;
 }
 
-/* Responsive Breakpoints */
 @media (max-width: 940px) {
   .asymmetric-grid {
     grid-template-columns: 1fr;
