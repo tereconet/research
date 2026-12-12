@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="./styles.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
-  <!-- TOP NAVIGATION HEADER (Styled after TERECONET Grant Portal) -->
+  <!-- TOP NAVIGATION HEADER -->
   <header class="top-header">
     <div class="header-inner">
       <a href="#overview" class="brand-cluster" id="brandHomeLink">
@@ -60,13 +60,16 @@
           <span class="nav-separator"></span>
           <button type="button" class="nav-tab" data-view="workspace">
             My Workspace
-            <span class="nav-badge hidden" id="badgePendingInvites">0</span>
+            <span class="nav-badge hidden" id="badgePendingInvites" title="Pending Domain or Subgroup Invitations">0</span>
           </button>
           <button type="button" class="nav-tab" data-view="reviews">
             Open Peer Review
             <span class="nav-badge nav-badge-blue hidden" id="badgeOpenCalls">0</span>
           </button>
-          <button type="button" class="nav-tab hidden" data-view="domainAdmin" id="tabDomainAdmin">Domain Console</button>
+          <button type="button" class="nav-tab hidden" data-view="domainAdmin" id="tabDomainAdmin">
+            Domain Console
+            <span class="nav-badge hidden" id="badgeDomainRequests" title="Pending Domain Membership Requests">0</span>
+          </button>
           <button type="button" class="nav-tab hidden" data-view="globalAdmin" id="tabGlobalAdmin">Global Admin</button>
         </div>
       </div>
@@ -78,7 +81,7 @@
 
   <!-- MAIN CONTENT CONTAINER -->
   <main class="page-container">
-    <!-- API URL Setup Banner (Shown only if TRCP_API_URL is blank and not set in localStorage) -->
+    <!-- API URL Setup Banner (Shown only if DEFAULT_API_URL is blank and not set in localStorage) -->
     <section id="apiSetupBanner" class="card card-callout hidden">
       <div class="callout-flex">
         <div>
@@ -94,7 +97,7 @@
       </div>
     </section>
 
-    <!-- PENDING GROUP INVITATION BANNER (Shown everywhere when logged-in user has PendingConsent) -->
+    <!-- PENDING DOMAIN & SUBGROUP INVITATIONS BANNER (Consent Handshake) -->
     <section id="globalInviteBanner" class="invite-alert-stack hidden"></section>
 
     <!-- LOADING INDICATOR -->
@@ -149,12 +152,12 @@
           </div>
         </div>
 
-        <!-- Right Metadata Sidebar (Matching Grant Portal Right Cards) -->
+        <!-- Right Metadata Sidebar -->
         <aside class="side-col">
           <div class="card card-shaded-top">
             <div class="side-card-head">
               <h3 class="side-card-title">Collaboration Overview</h3>
-              <span class="mono-tag">TRCP</span>
+              <span class="mono-tag">TRCP v3.0</span>
             </div>
             <div class="kv-list">
               <div class="kv-row">
@@ -197,16 +200,19 @@
     </section>
 
     <!-- =====================================================================
-         VIEW 2: ACTIVE RESEARCH DOMAINS
+         VIEW 2: ACTIVE RESEARCH DOMAINS (WITH MULTI-DOMAIN REQUEST BUTTON)
          ===================================================================== -->
     <section id="view-domains" class="portal-view hidden">
       <div class="view-top-bar">
         <div>
           <div class="eyebrow">TERECONET Research Structure</div>
           <h1 class="page-title">Active Research Domains &amp; Projects</h1>
-          <p class="text-muted">Explore TERECONET thematic research groups, domain leadership, and ongoing topic subgroups.</p>
+          <p class="text-muted">Explore TERECONET thematic research groups. Signed-in researchers may request domain membership (approved by the Group Leader); individual project subgroups remain strictly invitation-only.</p>
         </div>
-        <button type="button" class="btn btn-navy hidden" id="btnAdminCreateDomain">+ New Research Domain</button>
+        <div class="toolbar-controls">
+          <button type="button" class="btn btn-outline hidden" id="btnRequestDomainsTop">Request Domain Membership</button>
+          <button type="button" class="btn btn-navy hidden" id="btnAdminCreateDomain">+ New Research Domain</button>
+        </div>
       </div>
       <div id="domainsFullContainer" class="stack-list-lg"></div>
     </section>
@@ -259,11 +265,12 @@
         <div>
           <div class="eyebrow">Personal Scholarly Hub</div>
           <h1 class="page-title" id="workspaceGreetingTitle">My Workspace</h1>
-          <p class="text-muted">Manage your Researcher Profile, domain memberships, active CRediT projects, and collegial peer reviews.</p>
+          <p class="text-muted">Manage your Researcher Profile, domain memberships &amp; requests, invited CRediT projects, and collegial peer reviews.</p>
         </div>
         <div class="toolbar-controls">
-          <button type="button" class="btn btn-outline" id="btnWorkspaceEditProfile">Edit Researcher Profile</button>
-          <button type="button" class="btn btn-ghost" id="btnRefreshWorkspace">↻ Refresh</button>
+          <button type="button" class="btn btn-navy btn-sm" id="btnWorkspaceRequestDomains">+ Request Domain Membership</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnWorkspaceEditProfile">Edit Researcher Profile</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnRefreshWorkspace">↻ Refresh</button>
         </div>
       </div>
 
@@ -273,7 +280,7 @@
           <div class="card">
             <div class="card-header-row">
               <div>
-                <div class="eyebrow">Topic Subgroups &amp; Studies</div>
+                <div class="eyebrow">Invitation-Only Topic Subgroups &amp; Studies</div>
                 <h2 class="section-title">My Projects</h2>
               </div>
               <select id="filterMyProjectsStage" class="form-select form-select-sm">
@@ -306,30 +313,39 @@
             <div id="myProfileSnapshotBox"></div>
           </div>
 
-          <!-- My Research Domains -->
+          <!-- My Research Domains & Pending Outgoing Requests -->
           <div class="card">
             <div class="side-card-head">
               <h3 class="side-card-title">My Research Domains</h3>
+              <button type="button" class="btn-inline-link" id="btnSideRequestDomains">+ Request</button>
             </div>
             <div id="myDomainsList" class="stack-list-sm"></div>
+            <div id="myPendingDomainRequestsBox" class="mt-12 hidden"></div>
           </div>
         </aside>
       </div>
     </section>
 
     <!-- =====================================================================
-         VIEW 6: SINGLE PROJECT WORKSPACE (LEAN ADMIN + CRediT + PEER REVIEW)
+         VIEW 6: SINGLE PROJECT WORKSPACE (INVITATION-ONLY + CRediT + EXPORT)
          ===================================================================== -->
     <section id="view-projectDetail" class="portal-view hidden">
       <div class="breadcrumb-bar">
         <button type="button" class="btn btn-ghost btn-sm" id="btnBackToWorkspace">← Back to My Workspace</button>
-        <span class="mono-tag" id="projDetailDomainTag">DOMAIN</span>
+        <div class="toolbar-controls">
+          <span class="mono-tag" id="projDetailDomainTag">DOMAIN</span>
+          <button type="button" class="btn btn-outline btn-xs hidden" id="btnLeaveProject">Leave Subgroup</button>
+          <button type="button" class="btn btn-danger btn-xs hidden" id="btnDeleteProjectInView">Delete Project</button>
+        </div>
       </div>
 
       <!-- Read-only Archive Notice if Stage 6 -->
       <div id="projDismissedBanner" class="alert-banner alert-slate hidden">
         <strong>Archived / Dismissed Project:</strong> This project has completed its lifecycle and is preserved in read-only archival mode. Group Leaders or Global Admins can reopen the stage if amendments are required.
       </div>
+
+      <!-- Drive Revocation Prompt Banner (Shown right after removing a project member if Master Drive Link exists) -->
+      <div id="projDriveRevokeAlert" class="alert-banner alert-amber hidden"></div>
 
       <!-- Project Header Card -->
       <div class="card project-hero-card">
@@ -338,6 +354,7 @@
             <div class="badge-row">
               <span class="mono-badge" id="projDetailCode">PRJ-01</span>
               <span class="status-pill status-pill-blue" id="projDetailStageBadge">1. Ideation &amp; Literature</span>
+              <span class="mono-tag">Invitation-Only Subgroup</span>
             </div>
             <h1 class="project-main-title" id="projDetailTitle">Project Title</h1>
             <p class="project-summary-text" id="projDetailSummary"></p>
@@ -346,6 +363,9 @@
             <a href="#" target="_blank" rel="noopener" class="btn btn-navy hidden" id="btnOpenMasterDrive">
               Open Master Google Drive ↗
             </a>
+            <button type="button" class="btn btn-outline" id="btnExportGrantPackage" title="Export Parts A–E formatted for funding.tereconet.com">
+              Export for Grant Portal
+            </button>
             <button type="button" class="btn btn-outline hidden" id="btnEditProjectMeta">
               Edit Project Details
             </button>
@@ -373,12 +393,13 @@
         <div class="card">
           <div class="card-header-row">
             <div>
-              <div class="eyebrow">ANSI/NISO Z39.104 Contributor Roles Taxonomy</div>
+              <div class="eyebrow">ANSI/NISO Z39.104 Contributor Roles &amp; BERA Ethics</div>
               <h2 class="section-title">Project Team &amp; CRediT Attribution</h2>
             </div>
             <div class="toolbar-controls">
+              <button type="button" class="btn btn-green btn-sm hidden" id="btnAcknowledgeEthics">✓ Acknowledge CRediT &amp; BERA Ethics</button>
               <button type="button" class="btn btn-outline btn-sm hidden" id="btnEditAuthorshipNote">Edit Authorship Note</button>
-              <button type="button" class="btn btn-navy btn-sm hidden" id="btnAddProjectMember">+ Add Domain Member</button>
+              <button type="button" class="btn btn-navy btn-sm hidden" id="btnAddProjectMember">+ Invite Domain Member</button>
             </div>
           </div>
           <div class="callout-note" id="projAuthorshipNoteBox"></div>
@@ -411,7 +432,7 @@
             <button type="button" class="btn btn-navy btn-sm hidden" id="btnAddPinnedLink">+ Pin Drive / Docs Link</button>
           </div>
           <p class="text-muted text-sm mb-12">
-            All heavy manuscripts, PDFs, datasets, and ethics forms remain in Google Drive. Ensure link sharing permissions are enabled for collaborators before pinning.
+            All heavy manuscripts, PDFs, datasets, and ethics forms remain in Google Drive. Ensure link sharing permissions are enabled for subgroup collaborators before pinning.
           </p>
           <div id="projLinksList" class="stack-list"></div>
         </div>
@@ -439,10 +460,13 @@
         <div class="card">
           <div class="card-header-row">
             <div>
-              <div class="eyebrow">Internal Collegial Screening</div>
+              <div class="eyebrow">Internal Collegial Screening (Aligned with TRGARS Parts B–E)</div>
               <h2 class="section-title">Project Proposals &amp; Open Peer Reviews</h2>
             </div>
-            <button type="button" class="btn btn-navy btn-sm hidden" id="btnCreateProposalRound">+ Draft New Proposal Round</button>
+            <div class="toolbar-controls">
+              <button type="button" class="btn btn-outline btn-sm" id="btnExportGrantFromPropTab">Export Grant-Ready Text</button>
+              <button type="button" class="btn btn-navy btn-sm hidden" id="btnCreateProposalRound">+ Draft New Proposal Round</button>
+            </div>
           </div>
           <div id="projProposalsContainer" class="stack-list-lg"></div>
         </div>
@@ -465,14 +489,14 @@
     </section>
 
     <!-- =====================================================================
-         VIEW 8: DOMAIN / GROUP LEADER CONSOLE
+         VIEW 8: DOMAIN / GROUP LEADER CONSOLE (APPROVAL QUEUE + RADAR + BULK)
          ===================================================================== -->
     <section id="view-domainAdmin" class="portal-view hidden">
       <div class="view-top-bar">
         <div>
-          <div class="eyebrow">Domain Leadership &amp; Email Dispatch</div>
+          <div class="eyebrow">Domain Governance &amp; Email Dispatch</div>
           <h1 class="page-title">Research Domain Console</h1>
-          <p class="text-muted">Invite/draw researchers (consent-based), manage domain projects, post Group News, and dispatch outbound notification emails from <code>tereconet.management@gmail.com</code>.</p>
+          <p class="text-muted">Approve membership requests, invite or bulk-onboard researchers, monitor subgroup activity radar, and manage all projects within your domain.</p>
         </div>
         <div class="toolbar-controls">
           <span class="mono-tag" id="domainMailQuotaBadge" title="Remaining daily Gmail recipients">Mail Quota: --</span>
@@ -483,11 +507,25 @@
 
       <div class="asymmetric-grid">
         <div class="main-col">
-          <!-- Domain Projects Management -->
+          <!-- PENDING MEMBERSHIP REQUESTS QUEUE (Group Leader & Global Admin Approval) -->
+          <div class="card card-approval-queue" id="domainPendingRequestsCard">
+            <div class="card-header-row">
+              <div>
+                <div class="eyebrow">Member Self-Requests</div>
+                <h2 class="section-title">
+                  Pending Domain Membership Requests
+                  <span class="nav-badge" id="domainPendingReqCountBadge">0</span>
+                </h2>
+              </div>
+            </div>
+            <div id="domainPendingRequestsList" class="stack-list"></div>
+          </div>
+
+          <!-- Domain Projects & Stalled-Subgroup Radar -->
           <div class="card">
             <div class="card-header-row">
               <div>
-                <div class="eyebrow">Topic Subgroups</div>
+                <div class="eyebrow">Topic Subgroups &amp; Activity Radar</div>
                 <h2 class="section-title">Domain Projects</h2>
               </div>
               <button type="button" class="btn btn-navy btn-sm" id="btnCreateDomainProject">+ Create Project Workspace</button>
@@ -495,32 +533,35 @@
             <div id="domainAdminProjectsList" class="stack-list"></div>
           </div>
 
-          <!-- Domain Roster & Consent Status -->
+          <!-- Domain Roster & Scoped Removal -->
           <div class="card">
             <div class="card-header-row">
               <div>
                 <div class="eyebrow">Domain Membership</div>
                 <h2 class="section-title">Group Roster &amp; Invitation Status</h2>
               </div>
-              <button type="button" class="btn btn-navy btn-sm" id="btnInviteDomainMember">+ Invite / Draw Researcher</button>
+              <div class="toolbar-controls">
+                <button type="button" class="btn btn-outline btn-sm" id="btnBulkInviteDomain">+ Bulk Onboarding List</button>
+                <button type="button" class="btn btn-navy btn-sm" id="btnInviteDomainMember">+ Invite / Draw Researcher</button>
+              </div>
             </div>
             <div id="domainAdminRosterTable" class="table-responsive"></div>
           </div>
         </div>
 
         <aside class="side-col">
-          <!-- Quick Group News Publisher -->
           <div class="card card-shaded-top">
             <div class="side-card-head">
-              <h3 class="side-card-title">Domain News &amp; Email Governance</h3>
+              <h3 class="side-card-title">Domain Scope &amp; Email Rules</h3>
             </div>
             <p class="text-muted text-sm">
-              Outbound emails from <code>tereconet.management@gmail.com</code> are strictly triggered by Group Leader and Global Admin actions:
+              Group Leaders exercise full management and removal power strictly within their assigned Domain, and trigger outbound emails via <code>tereconet.management@gmail.com</code>:
             </p>
             <ul class="check-list text-sm">
-              <li><strong>Invite / Draw Researcher:</strong> Sends consent link to click <em>Agree</em>.</li>
-              <li><strong>Create Project &amp; Appoint Leader:</strong> Notifies appointed Project Leader.</li>
-              <li><strong>Open any Project → Proposals Tab:</strong> Dispatch batched BCC Open Review Broadcasts or Direct Reviewer email invites.</li>
+              <li><strong>Approve Membership Requests:</strong> Activates the applicant and sends a welcome email.</li>
+              <li><strong>Single or Bulk Invitations:</strong> Uses batched BCC on bulk lists to save daily Gmail quota.</li>
+              <li><strong>Stalled-Subgroup Check-In:</strong> Subgroups idle ≥ 14 days show an amber radar flag with a one-click Check-In Email button.</li>
+              <li><strong>Scoped Removal:</strong> Removing a domain member automatically cleans up their subgroup memberships in this domain.</li>
             </ul>
             <button type="button" class="btn btn-outline btn-block mt-12" id="btnDomainQuickPostNews">+ Publish Group News Item</button>
           </div>
@@ -529,17 +570,18 @@
     </section>
 
     <!-- =====================================================================
-         VIEW 9: GLOBAL ADMIN CONSOLE
+         VIEW 9: GLOBAL ADMIN CONSOLE (UNRESTRICTED POWER + BACKUP + AUDIT)
          ===================================================================== -->
     <section id="view-globalAdmin" class="portal-view hidden">
       <div class="view-top-bar">
         <div>
-          <div class="eyebrow">Platform Administration</div>
+          <div class="eyebrow">Unrestricted Platform Administration</div>
           <h1 class="page-title">Global Admin Console</h1>
-          <p class="text-muted">Manage all TERECONET Research Domains, registered user accounts, Global Announcements, and system configuration.</p>
+          <p class="text-muted">Full authority across all Research Domains, Users, Projects, Announcements, System Settings, Audit Logs, and Database Backups.</p>
         </div>
         <div class="toolbar-controls">
           <span class="mono-tag" id="adminMailQuotaBadge">Mail Quota: --</span>
+          <button type="button" class="btn btn-outline btn-sm" id="btnAdminExportBackup">⬇ Download JSON Backup</button>
           <button type="button" class="btn btn-navy btn-sm" id="btnAdminNewDomainTop">+ Create Research Domain</button>
           <button type="button" class="btn btn-outline btn-sm" id="btnAdminPreAddUser">+ Pre-Register / Edit User</button>
         </div>
@@ -549,6 +591,7 @@
         <button type="button" class="inner-tab active" data-atab="users">All Users &amp; Global Roles</button>
         <button type="button" class="inner-tab" data-atab="domains">Research Domains</button>
         <button type="button" class="inner-tab" data-atab="posts">All Announcements &amp; News</button>
+        <button type="button" class="inner-tab" data-atab="audit">Audit Log</button>
         <button type="button" class="inner-tab" data-atab="settings">Portal Settings</button>
       </div>
 
@@ -582,6 +625,16 @@
         </div>
       </div>
 
+      <div id="atab-audit" class="atab-pane hidden">
+        <div class="card">
+          <div class="card-header-row">
+            <h2 class="section-title">Recent Administrative Audit Log</h2>
+            <button type="button" class="btn btn-outline btn-sm" id="btnRefreshAuditLog">↻ Refresh Logs</button>
+          </div>
+          <div id="adminAuditTableWrap" class="table-responsive"></div>
+        </div>
+      </div>
+
       <div id="atab-settings" class="atab-pane hidden">
         <div class="card">
           <div class="card-header-row">
@@ -609,9 +662,7 @@
     </div>
   </footer>
 
-  <!-- =======================================================================
-       UNIVERSAL MODAL OVERLAY (For Sign-In, Profile Edit, Full CRUD Forms & Proposal Reader)
-       ======================================================================= -->
+  <!-- UNIVERSAL MODAL OVERLAY -->
   <div id="modalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-panel" id="modalPanel">
       <div class="modal-header">
@@ -622,6 +673,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
