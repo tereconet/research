@@ -1,24 +1,45 @@
 /**
  * ============================================================================
- * TERECONET RESEARCH COLLABORATION PORTAL (TRCP)
- * app.js — Complete Drop-In Frontend Application (Phase 2 & Phase 3)
+ * TERECONET RESEARCH COLLABORATION PORTAL (TRCP) — v3.0 LIVE IN-PLACE UPGRADE
+ * Stage 3 of 3: Complete Drop-In Frontend State Machine (app.js)
  * ============================================================================
- * DEPLOYMENT CONFIGURATION:
- * Paste your deployed Google Apps Script Web App (/exec) URL into DEFAULT_API_URL
- * below before pushing to GitHub Pages (e.g., research.tereconet.com).
- * You can also paste your Google OAuth 2.0 Web Client ID into DEFAULT_GOOGLE_CLIENT_ID
- * (or manage it dynamically via the Google Sheet 'Settings' tab).
+ * LIVE UPGRADE NOTES:
+ * 1. If you already pasted your deployed Apps Script `/exec` URL into your
+ *    existing live `app.js`, paste that same `/exec` URL into `DEFAULT_API_URL`
+ *    right below before replacing `app.js` on GitHub Pages.
+ * 2. Active user sessions (`TRCP_SESSION_TOKEN`) and runtime URL/Client ID
+ *    overrides from v1/v2 are automatically migrated to `trcp_v1_*` keys so
+ *    nobody gets logged out during the upgrade!
  * ============================================================================
  */
 
-const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbxF1UV4W6s8U1Ygtq4otYSv8BJqRO-JEE8lZrUZMVDdBRKR-IOrj4GgReZvkhnAjzKsfw/exec';
-const DEFAULT_GOOGLE_CLIENT_ID = '483445994078-gc72alt4ie76m385ehkvi9k08d34aq0p.apps.googleusercontent.com';
+const DEFAULT_API_URL = '';
+const DEFAULT_GOOGLE_CLIENT_ID = '';
 
 const STORAGE_KEYS = {
-  API_URL: 'TRCP_API_URL_OVERRIDE',
-  SESSION_TOKEN: 'TRCP_SESSION_TOKEN',
-  DRAFT_PREFIX: 'TRCP_DRAFT_'
+  API_URL: 'trcp_v1_api_url_override',
+  CLIENT_ID: 'trcp_v1_client_id_override',
+  SESSION_TOKEN: 'trcp_v1_session_token',
+  DRAFT_PREFIX: 'trcp_v1_draft_',
+  LEGACY_API_URL: 'TRCP_API_URL_OVERRIDE',
+  LEGACY_CLIENT_ID: 'TRCP_CLIENT_ID_OVERRIDE',
+  LEGACY_SESSION_TOKEN: 'TRCP_SESSION_TOKEN'
 };
+
+// Seamless non-disruptive localStorage migration from v1/v2 -> trcp_v1_
+(function migrateLegacyStorage() {
+  try {
+    if (!localStorage.getItem(STORAGE_KEYS.SESSION_TOKEN) && localStorage.getItem(STORAGE_KEYS.LEGACY_SESSION_TOKEN)) {
+      localStorage.setItem(STORAGE_KEYS.SESSION_TOKEN, localStorage.getItem(STORAGE_KEYS.LEGACY_SESSION_TOKEN));
+    }
+    if (!localStorage.getItem(STORAGE_KEYS.API_URL) && localStorage.getItem(STORAGE_KEYS.LEGACY_API_URL)) {
+      localStorage.setItem(STORAGE_KEYS.API_URL, localStorage.getItem(STORAGE_KEYS.LEGACY_API_URL));
+    }
+    if (!localStorage.getItem(STORAGE_KEYS.CLIENT_ID) && localStorage.getItem(STORAGE_KEYS.LEGACY_CLIENT_ID)) {
+      localStorage.setItem(STORAGE_KEYS.CLIENT_ID, localStorage.getItem(STORAGE_KEYS.LEGACY_CLIENT_ID));
+    }
+  } catch (e) {}
+})();
 
 const FALLBACK_CREDIT_ROLES = [
   'Conceptualization',
@@ -64,8 +85,16 @@ const STATE = {
 
   // Authenticated workspace data
   user: null,
-  permissions: { isGlobalAdmin: false, isGroupLeader: false, ledGroupIds: [] },
+  permissions: {
+    isGlobalAdmin: false,
+    isGroupLeader: false,
+    ledGroupIds: [],
+    pendingApprovalCount: 0
+  },
   pendingGroupInvites: [],
+  pendingProjectInvites: [],
+  myDomainRequests: [],
+  myGroupStatusMap: {},
   myGroups: [],
   manageableGroups: [],
   myProjects: [],
@@ -78,7 +107,8 @@ const STATE = {
   activeProjectDetail: null,
   activeManagedDomainDetail: null,
   openReviewCalls: [],
-  adminAllUsers: []
+  adminAllUsers: [],
+  adminAuditLogs: []
 };
 
 /* ==========================================================================
@@ -91,6 +121,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
 async function bootPortal() {
   const loader = el('initialLoader');
+  const urlParams = new URLSearchParams(window.location.search);
+  const forceRefresh = urlParams.get('refresh') === '1';
+
   if (!STATE.apiUrl) {
     loader.classList.add('hidden');
     el('apiSetupBanner').classList.remove('hidden');
@@ -107,7 +140,7 @@ async function bootPortal() {
 
   loader.classList.remove('hidden');
   try {
-    await loadPublicBootstrap(false);
+    await loadPublicBootstrap(forceRefresh);
     if (STATE.sessionToken) {
       await loadAuthenticatedWorkspace(true);
     }
@@ -127,7 +160,6 @@ async function bootPortal() {
 }
 
 function bindStaticEvents() {
-  // Primary nav tabs
   document.querySelectorAll('.nav-tab').forEach(btn => {
     btn.addEventListener('click', () => {
       const target = btn.getAttribute('data-view');
@@ -135,7 +167,6 @@ function bindStaticEvents() {
     });
   });
 
-  // Inline data-goto-view links
   document.querySelectorAll('[data-goto-view]').forEach(btn => {
     btn.addEventListener('click', () => switchView(btn.getAttribute('data-goto-view')));
   });
@@ -145,7 +176,6 @@ function bindStaticEvents() {
     switchView('overview');
   });
 
-  // Runtime API setup helper
   el('btnApiConfig').addEventListener('click', () => {
     el('inputRuntimeApiUrl').value = STATE.apiUrl;
     el('apiSetupBanner').classList.toggle('hidden');
@@ -158,6 +188,7 @@ function bindStaticEvents() {
       return;
     }
     localStorage.setItem(STORAGE_KEYS.API_URL, url);
+    localStorage.setItem(STORAGE_KEYS.LEGACY_API_URL, url);
     STATE.apiUrl = url;
     showToast('Connecting to backend…');
     await bootPortal();
@@ -175,6 +206,11 @@ function bindStaticEvents() {
     showToast('Workspace refreshed.', 'success');
   });
 
+  // Multi-Domain Request Buttons
+  el('btnRequestDomainsTop').addEventListener('click', () => openRequestDomainModal(''));
+  el('btnWorkspaceRequestDomains').addEventListener('click', () => openRequestDomainModal(''));
+  el('btnSideRequestDomains').addEventListener('click', () => openRequestDomainModal(''));
+
   // Public Filters
   el('filterNewsDomain').addEventListener('change', renderGroupNewsView);
   el('searchResearchersInput').addEventListener('input', renderResearchersView);
@@ -186,10 +222,19 @@ function bindStaticEvents() {
   el('btnPostGroupNews').addEventListener('click', () => openPostModal({ Scope: 'Group' }));
   el('btnAdminCreateDomain').addEventListener('click', () => openDomainModal(null));
 
-  // Project Detail Navigation & Tabs
+  // Project Detail Navigation, Tabs, Leave, Delete & TRGARS Grant Export
   el('btnBackToWorkspace').addEventListener('click', () => switchView(STATE.user ? 'workspace' : 'domains'));
   document.querySelectorAll('#projectInnerTabs .inner-tab').forEach(tab => {
     tab.addEventListener('click', () => switchProjectInnerTab(tab.getAttribute('data-ptab')));
+  });
+  el('btnExportGrantPackage').addEventListener('click', () => openGrantExportModal(''));
+  el('btnExportGrantFromPropTab').addEventListener('click', () => openGrantExportModal(''));
+  el('btnAcknowledgeEthics').addEventListener('click', acknowledgeProjectEthicsAction);
+  el('btnLeaveProject').addEventListener('click', leaveCurrentProjectAction);
+  el('btnDeleteProjectInView').addEventListener('click', () => {
+    if (STATE.activeProjectDetail) {
+      confirmDeleteProjectAction(STATE.activeProjectDetail.project.ProjectID, STATE.activeProjectDetail.project.ProjectCode, true);
+    }
   });
 
   // Open Review Board refresh
@@ -206,6 +251,9 @@ function bindStaticEvents() {
   el('btnInviteDomainMember').addEventListener('click', () => {
     if (STATE.activeManagedDomainDetail) openInviteDomainMemberModal(STATE.activeManagedDomainDetail.group);
   });
+  el('btnBulkInviteDomain').addEventListener('click', () => {
+    if (STATE.activeManagedDomainDetail) openBulkInviteDomainModal(STATE.activeManagedDomainDetail.group);
+  });
   el('btnDomainQuickPostNews').addEventListener('click', () => {
     const gid = el('selectManagedDomain').value;
     openPostModal({ Scope: 'Group', GroupID: gid });
@@ -219,6 +267,8 @@ function bindStaticEvents() {
   el('btnAdminNewDomainTab').addEventListener('click', () => openDomainModal(null));
   el('btnAdminPreAddUser').addEventListener('click', () => openAdminUserModal(null));
   el('btnAdminNewGlobalPost').addEventListener('click', () => openPostModal({ Scope: 'Global' }));
+  el('btnAdminExportBackup').addEventListener('click', downloadFullJsonBackupAction);
+  el('btnRefreshAuditLog').addEventListener('click', loadAdminAuditLogs);
   el('adminUserSearchInput').addEventListener('input', renderAdminUsersTable);
 
   // Modal Close
@@ -269,6 +319,9 @@ function switchAdminInnerTab(tabKey) {
   document.querySelectorAll('.atab-pane').forEach(pane => pane.classList.add('hidden'));
   const activePane = el('atab-' + tabKey);
   if (activePane) activePane.classList.remove('hidden');
+  if (tabKey === 'audit' && STATE.permissions.isGlobalAdmin) {
+    loadAdminAuditLogs();
+  }
 }
 
 /* ==========================================================================
@@ -284,7 +337,6 @@ async function apiCall(action, payload = {}) {
     bodyObj.sessionToken = STATE.sessionToken;
   }
 
-  // Note: text/plain avoids CORS OPTIONS preflight blocked by Google Apps Script
   const response = await fetch(STATE.apiUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -334,7 +386,6 @@ function renderAllPublicViews() {
   const ov = STATE.publicOverview;
   if (!ov) return;
 
-  // Branding & Footer
   el('headerPortalTitle').textContent = ov.portalTitle || 'Research Collaboration Portal';
   el('headerPortalSubtitle').textContent = ov.portalSubtitle || 'Multi-Domain Research Project & Open Peer-Review Workspace';
   el('overviewHeroTitle').textContent = ov.portalTitle || 'TERECONET Research Collaboration Portal';
@@ -343,18 +394,21 @@ function renderAllPublicViews() {
     el('footerFundingLink').href = ov.fundingPortalUrl;
   }
 
-  // Populate domain filter dropdowns
   const domains = ov.domains || [];
+  const curNewsDom = el('filterNewsDomain').value;
+  const curResDom = el('filterResearchersDomain').value;
   const domainOptsHtml = '<option value="">All Research Domains</option>' +
     domains.map(d => `<option value="${esc(d.groupId)}">${esc(d.groupName)}</option>`).join('');
   el('filterNewsDomain').innerHTML = domainOptsHtml;
   el('filterResearchersDomain').innerHTML = domainOptsHtml;
+  if (curNewsDom) el('filterNewsDomain').value = curNewsDom;
+  if (curResDom) el('filterResearchersDomain').value = curResDom;
 
-  // Populate stage filter
+  const curStage = el('filterMyProjectsStage').value;
   el('filterMyProjectsStage').innerHTML = '<option value="">All Lifecycle Stages</option>' +
     STATE.projectStages.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+  if (curStage) el('filterMyProjectsStage').value = curStage;
 
-  // Sidebar stats
   const totalProjects = domains.reduce((acc, d) => acc + (d.projectCount || 0), 0);
   el('statDomainCount').textContent = String(domains.length);
   el('statProjectCount').textContent = String(totalProjects);
@@ -371,7 +425,6 @@ function renderOverviewView() {
   const isAdmin = STATE.permissions.isGlobalAdmin;
   el('btnNewGlobalAnnouncement').classList.toggle('hidden', !isAdmin);
 
-  // 1. Global Announcements
   const anns = ov.announcements || [];
   if (anns.length === 0) {
     el('overviewAnnouncementsList').innerHTML = `<div class="empty-state">No global announcements published yet.</div>`;
@@ -404,13 +457,25 @@ function renderOverviewView() {
     `).join('');
   }
 
-  // 2. Domains preview grid
   const domains = ov.domains || [];
   if (domains.length === 0) {
     el('overviewDomainsList').innerHTML = `<div class="empty-state">No active research domains yet.</div>`;
   } else {
     el('overviewDomainsList').innerHTML = domains.map(d => {
       const leadersStr = (d.leaders || []).map(l => l.displayName).join(', ') || 'TBA';
+      const mySt = STATE.myGroupStatusMap && STATE.myGroupStatusMap[d.groupId];
+      let actionHtml = '';
+      if (STATE.user) {
+        if (mySt && mySt.status === 'Active') {
+          actionHtml = `<span class="status-pill status-pill-green">✓ Active (${esc(mySt.groupRole)})</span>`;
+        } else if (mySt && mySt.status === 'PendingApproval') {
+          actionHtml = `<span class="status-pill status-pill-amber">Pending Leader Approval</span>`;
+        } else if (mySt && mySt.status === 'PendingConsent') {
+          actionHtml = `<span class="status-pill status-pill-blue">Invited — Click Agree Above</span>`;
+        } else {
+          actionHtml = `<button type="button" class="btn btn-outline btn-xs" onclick="openRequestDomainModal('${escJs(d.groupId)}')">+ Request Membership</button>`;
+        }
+      }
       return `
         <div class="subcard">
           <div class="badge-row">
@@ -419,15 +484,15 @@ function renderOverviewView() {
           </div>
           <h3 class="subcard-title">${esc(d.groupName)}</h3>
           <p class="text-muted text-sm">${esc(d.description)}</p>
-          <div class="subcard-meta">
+          <div class="subcard-meta" style="justify-content:space-between;">
             <span><strong>Group Lead:</strong> ${esc(leadersStr)}</span>
+            ${actionHtml}
           </div>
         </div>
       `;
     }).join('');
   }
 
-  // 3. Sidebar Recent Group News
   const recentNews = (ov.groupNews || []).slice(0, 4);
   if (recentNews.length === 0) {
     el('overviewRecentNewsList').innerHTML = `<div class="text-muted text-sm">No group updates posted yet.</div>`;
@@ -444,6 +509,7 @@ function renderOverviewView() {
 function renderDomainsView() {
   const domains = (STATE.publicOverview && STATE.publicOverview.domains) || [];
   el('btnAdminCreateDomain').classList.toggle('hidden', !STATE.permissions.isGlobalAdmin);
+  el('btnRequestDomainsTop').classList.toggle('hidden', !STATE.user);
 
   if (domains.length === 0) {
     el('domainsFullContainer').innerHTML = `<div class="empty-state">No active research domains configured yet.</div>`;
@@ -453,6 +519,23 @@ function renderDomainsView() {
   el('domainsFullContainer').innerHTML = domains.map(d => {
     const leadersStr = (d.leaders || []).map(l => `${l.displayName}${l.affiliation ? ' (' + l.affiliation + ')' : ''}`).join(', ') || 'Pending Appointment';
     const canEditDomain = STATE.permissions.isGlobalAdmin || (STATE.permissions.ledGroupIds || []).includes(d.groupId);
+    const mySt = STATE.myGroupStatusMap && STATE.myGroupStatusMap[d.groupId];
+
+    let memberControlHtml = '';
+    if (!STATE.user) {
+      memberControlHtml = `<button type="button" class="btn btn-outline btn-sm" onclick="openSignInModal()">Sign in to Request Membership</button>`;
+    } else if (mySt && mySt.status === 'Active') {
+      memberControlHtml = `<span class="status-pill status-pill-green">✓ Active ${esc(mySt.groupRole)}</span>`;
+    } else if (mySt && mySt.status === 'PendingApproval') {
+      memberControlHtml = `
+        <span class="status-pill status-pill-amber">Pending Approval</span>
+        <button type="button" class="btn btn-ghost btn-xs" onclick="withdrawDomainRequestAction('${escJs(mySt.groupMemberId)}')">Withdraw</button>
+      `;
+    } else if (mySt && mySt.status === 'PendingConsent') {
+      memberControlHtml = `<span class="status-pill status-pill-blue">Invitation Waiting</span>`;
+    } else {
+      memberControlHtml = `<button type="button" class="btn btn-navy btn-sm" onclick="openRequestDomainModal('${escJs(d.groupId)}')">+ Request Domain Membership</button>`;
+    }
 
     const projectsHtml = (d.projects || []).length === 0
       ? `<div class="empty-state mt-12">Subgroup topics are currently being registered for this domain.</div>`
@@ -461,10 +544,10 @@ function renderDomainsView() {
             <thead>
               <tr>
                 <th>Code</th>
-                <th>Topic / Project Title</th>
+                <th>Topic / Subgroup Project</th>
                 <th>Project Leader(s)</th>
                 <th>Lifecycle Stage</th>
-                <th>Output / Action</th>
+                <th>Access (Invitation-Only)</th>
               </tr>
             </thead>
             <tbody>
@@ -481,7 +564,9 @@ function renderDomainsView() {
                     <td>${renderStagePill(p.stage)}</td>
                     <td>
                       ${p.finalDOI ? `<a href="${esc(formatDoiUrl(p.finalDOI))}" target="_blank" rel="noopener" class="mono-tag">DOI ↗</a> ` : ''}
-                      ${canEnter ? `<button type="button" class="btn btn-outline btn-xs" onclick="openProjectWorkspace('${escJs(p.projectId)}')">Open Workspace →</button>` : '<span class="text-xs text-muted">Members Only</span>'}
+                      ${canEnter
+                        ? `<button type="button" class="btn btn-outline btn-xs" onclick="openProjectWorkspace('${escJs(p.projectId)}')">Open Workspace →</button>`
+                        : '<span class="text-xs text-muted">Subgroup Invite Only</span>'}
                     </td>
                   </tr>
                 `;
@@ -502,11 +587,10 @@ function renderDomainsView() {
             <p class="text-muted text-sm">${esc(d.description)}</p>
             <div class="text-sm mt-8"><strong>Domain Leadership:</strong> ${esc(leadersStr)}</div>
           </div>
-          ${canEditDomain ? `
-            <div class="toolbar-controls">
-              <button type="button" class="btn btn-outline btn-sm" onclick="jumpToDomainConsole('${escJs(d.groupId)}')">Manage Domain</button>
-            </div>
-          ` : ''}
+          <div class="toolbar-controls">
+            ${memberControlHtml}
+            ${canEditDomain ? `<button type="button" class="btn btn-outline btn-sm" onclick="jumpToDomainConsole('${escJs(d.groupId)}')">Manage Domain</button>` : ''}
+          </div>
         </div>
         ${projectsHtml}
       </div>
@@ -635,10 +719,10 @@ function renderResearchersView() {
 }
 
 /* ==========================================================================
- * GOOGLE SIGN-IN, PROFILE CUSTOMIZATION & CONSENT INVITE BANNER
+ * GOOGLE SIGN-IN, PROFILE CUSTOMIZATION, DOMAIN REQUESTS & INVITE BANNERS
  * ========================================================================== */
 function openSignInModal() {
-  const localClientId = localStorage.getItem('TRCP_CLIENT_ID_OVERRIDE') || '';
+  const localClientId = localStorage.getItem(STORAGE_KEYS.CLIENT_ID) || '';
   const sheetClientId = (STATE.publicOverview && STATE.publicOverview.googleClientId) || '';
   const rawId = localClientId || DEFAULT_GOOGLE_CLIENT_ID || sheetClientId;
   const clientId = String(rawId).replace(/["'\s]/g, '');
@@ -648,7 +732,7 @@ function openSignInModal() {
   openModal('Sign in to TERECONET Research Collaboration Portal', `
     <div style="text-align:center;padding:10px 6px;">
       <p class="text-sm" style="color:#334155;margin-top:0;">
-        Sign in with your Google account to customize your Researcher Profile, accept Research Domain invitations, manage CRediT project workspaces, and participate in collegial open peer review.
+        Sign in with your Google account to customize your Researcher Profile, request Research Domain membership, accept invitation-only subgroup invitations, and participate in collegial open peer review.
       </p>
       ${isFileProtocol ? `
         <div class="alert-banner alert-amber" style="text-align:left;">
@@ -669,7 +753,7 @@ function openSignInModal() {
             Troubleshooting "Access blocked: Authorization Error (no registered origin / invalid_client)"
           </summary>
           <div class="text-xs text-muted mt-8" style="line-height:1.6;">
-            <div>1. In <strong>Google Cloud Console &rarr; APIs &amp; Services &rarr; Credentials</strong>, open your OAuth 2.0 Web Client ID (currently ending in <code>…${esc(clientId.slice(-30))}</code>).</div>
+            <div>1. In <strong>Google Cloud Console &rarr; APIs &amp; Services &rarr; Credentials</strong>, open your OAuth 2.0 Web Client ID (ending in <code>…${esc(clientId.slice(-30))}</code>).</div>
             <div>2. Under <strong>Authorized JavaScript origins</strong>, add this exact origin (no trailing slash): <code>${esc(currentOrigin)}</code></div>
             <div>3. Wait 2–5 minutes after saving in Google Cloud, or test another Client ID right here:</div>
             <div style="display:flex;gap:6px;margin-top:8px;">
@@ -711,9 +795,10 @@ function saveRuntimeGoogleClientId() {
   const inp = el('inpRuntimeClientId');
   const val = String(inp ? inp.value : '').replace(/["'\s]/g, '');
   if (!val) {
-    localStorage.removeItem('TRCP_CLIENT_ID_OVERRIDE');
+    localStorage.removeItem(STORAGE_KEYS.CLIENT_ID);
+    localStorage.removeItem(STORAGE_KEYS.LEGACY_CLIENT_ID);
   } else {
-    localStorage.setItem('TRCP_CLIENT_ID_OVERRIDE', val);
+    localStorage.setItem(STORAGE_KEYS.CLIENT_ID, val);
   }
   openSignInModal();
 }
@@ -724,6 +809,7 @@ async function handleGoogleCredentialResponse(response) {
     const res = await apiCall('googleLogin', { idToken: response.credential });
     STATE.sessionToken = res.sessionToken;
     localStorage.setItem(STORAGE_KEYS.SESSION_TOKEN, res.sessionToken);
+    localStorage.setItem(STORAGE_KEYS.LEGACY_SESSION_TOKEN, res.sessionToken);
     STATE.user = res.user;
 
     closeModal();
@@ -756,10 +842,14 @@ async function handleSignOut() {
 
 function clearLocalSession() {
   localStorage.removeItem(STORAGE_KEYS.SESSION_TOKEN);
+  localStorage.removeItem(STORAGE_KEYS.LEGACY_SESSION_TOKEN);
   STATE.sessionToken = '';
   STATE.user = null;
-  STATE.permissions = { isGlobalAdmin: false, isGroupLeader: false, ledGroupIds: [] };
+  STATE.permissions = { isGlobalAdmin: false, isGroupLeader: false, ledGroupIds: [], pendingApprovalCount: 0 };
   STATE.pendingGroupInvites = [];
+  STATE.pendingProjectInvites = [];
+  STATE.myDomainRequests = [];
+  STATE.myGroupStatusMap = {};
   STATE.myGroups = [];
   STATE.manageableGroups = [];
   STATE.myProjects = [];
@@ -768,10 +858,12 @@ function clearLocalSession() {
 
 function updateAuthHeaderUI() {
   const signedIn = Boolean(STATE.user);
+  const totalInvites = (STATE.pendingGroupInvites || []).length + (STATE.pendingProjectInvites || []).length;
+
   el('authSignedOutBox').classList.toggle('hidden', signedIn);
   el('authSignedInBox').classList.toggle('hidden', !signedIn);
   el('authNavTabs').classList.toggle('hidden', !signedIn);
-  el('globalInviteBanner').classList.toggle('hidden', !signedIn || STATE.pendingGroupInvites.length === 0);
+  el('globalInviteBanner').classList.toggle('hidden', !signedIn || totalInvites === 0);
 
   if (!signedIn) return;
 
@@ -785,13 +877,17 @@ function updateAuthHeaderUI() {
   el('tabDomainAdmin').classList.toggle('hidden', !canDomainAdmin);
   el('tabGlobalAdmin').classList.toggle('hidden', !STATE.permissions.isGlobalAdmin);
 
-  // Pending invites badge
-  const invCount = STATE.pendingGroupInvites.length;
+  // My Workspace pending invites badge (Domain + Subgroup invites)
   const badgeInv = el('badgePendingInvites');
-  badgeInv.textContent = String(invCount);
-  badgeInv.classList.toggle('hidden', invCount === 0);
+  badgeInv.textContent = String(totalInvites);
+  badgeInv.classList.toggle('hidden', totalInvites === 0);
 
-  // Quota badges
+  // Domain Console pending membership requests badge
+  const reqCount = Number(STATE.permissions.pendingApprovalCount || 0);
+  const badgeReq = el('badgeDomainRequests');
+  badgeReq.textContent = String(reqCount);
+  badgeReq.classList.toggle('hidden', !canDomainAdmin || reqCount === 0);
+
   if (STATE.mailQuotaRemaining !== null && STATE.mailQuotaRemaining !== undefined) {
     const qText = `Gmail Quota: ${STATE.mailQuotaRemaining}/day`;
     el('domainMailQuotaBadge').textContent = qText;
@@ -799,9 +895,6 @@ function updateAuthHeaderUI() {
   }
 }
 
-/**
- * Editable anytime after logging in with Google!
- */
 function openProfileModal(isFirstLogin = false) {
   if (!STATE.user) return;
   const u = STATE.user;
@@ -810,7 +903,7 @@ function openProfileModal(isFirstLogin = false) {
     <form id="formMyProfile" class="form-grid">
       ${isFirstLogin ? `
         <div class="callout-note">
-          Please confirm or modify how your name and academic details should appear across projects, open peer reviews, and the front-page <strong>Researcher Profiles</strong> tab. You can update these details at any time.
+          Please confirm or modify how your name and academic details should appear across projects, open peer reviews, and the front-page <strong>Researcher Profiles</strong> tab. You can update these details at any time, and request membership in Research Domains right after saving.
         </div>
       ` : ''}
       <div class="form-row-2">
@@ -820,7 +913,7 @@ function openProfileModal(isFirstLogin = false) {
         </div>
         <div class="form-group">
           <label class="form-label">Institutional Affiliation</label>
-          <input type="text" name="affiliation" class="form-input" value="${esc(u.affiliation || '')}" placeholder="e.g., Ho Chi Minh City University of Industry" />
+          <input type="text" name="affiliation" class="form-input" value="${esc(u.affiliation || '')}" placeholder="e.g., Industrial University of Ho Chi Minh City" />
         </div>
       </div>
 
@@ -854,7 +947,7 @@ function openProfileModal(isFirstLogin = false) {
         <div class="form-group" style="justify-content:center;">
           <label class="credit-check-item" style="margin-top:18px;font-weight:600;">
             <input type="checkbox" name="isPublicProfile" ${u.isPublicProfile !== false ? 'checked' : ''} />
-            Show my card in the public Researcher Profiles tab (once active in a Research Domain)
+            <span>Show my card in the public Researcher Profiles tab (once active in a Research Domain)</span>
           </label>
         </div>
       </div>
@@ -893,15 +986,120 @@ function openProfileModal(isFirstLogin = false) {
   });
 }
 
+/**
+ * Multi-Domain Membership Request Modal (Member Side)
+ * Approved strictly by the Domain's Group Leader or Global Admin.
+ */
+function openRequestDomainModal(preselectGroupId = '') {
+  if (!STATE.user) {
+    openSignInModal();
+    return;
+  }
+
+  const allDomains = (STATE.publicOverview && STATE.publicOverview.domains) || [];
+  const statusMap = STATE.myGroupStatusMap || {};
+  const eligible = allDomains.filter(d => {
+    const st = statusMap[d.groupId] && statusMap[d.groupId].status;
+    return st !== 'Active' && st !== 'PendingApproval';
+  });
+
+  if (eligible.length === 0) {
+    showToast('You are already an active member (or have a pending request) across all active Research Domains.', 'info');
+    return;
+  }
+
+  openModal('Request Research Domain Membership', `
+    <form id="formRequestDomains" class="form-grid">
+      <div class="callout-note">
+        Select one or more TERECONET Research Domains you wish to join. Requests are reviewed and approved by the respective <strong>Domain / Group Leader</strong> (or Global Admin). Note that individual topic subgroups remain strictly invitation-only.
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Select Research Domain(s) *</label>
+        <div class="stack-list-sm">
+          ${eligible.map(d => `
+            <label class="subcard credit-check-item" style="padding:12px 14px;margin:0;">
+              <input type="checkbox" name="reqGroupIds" value="${esc(d.groupId)}" ${(preselectGroupId === d.groupId || eligible.length === 1) ? 'checked' : ''} />
+              <div>
+                <div style="font-weight:700;color:#0B2545;">${esc(d.groupCode)} — ${esc(d.groupName)}</div>
+                <div class="text-xs text-muted">${esc(d.description || '')}</div>
+              </div>
+            </label>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Brief Research Alignment / Motivation Note (for Group Leader)</label>
+        <textarea name="requestNote" class="form-textarea" placeholder="Briefly share your background, research interests, or how you hope to contribute to this domain…"></textarea>
+      </div>
+
+      <div class="modal-footer-btns">
+        <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-navy">Submit Membership Request</button>
+      </div>
+    </form>
+  `);
+
+  el('formRequestDomains').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const chosenIds = getCheckedValues(e.target, 'reqGroupIds');
+    if (chosenIds.length === 0) {
+      showToast('Please tick at least one Research Domain.', 'error');
+      return;
+    }
+    const fd = new FormData(e.target);
+    try {
+      const res = await apiCall('requestDomainMembership', {
+        groupIds: chosenIds,
+        requestNote: fd.get('requestNote')
+      });
+      closeModal();
+      showToast(res.message, 'success');
+      await loadAuthenticatedWorkspace(false);
+      renderAllPublicViews();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+}
+
+async function withdrawDomainRequestAction(groupMemberId) {
+  if (!confirm('Withdraw this pending Domain membership request?')) return;
+  try {
+    const res = await apiCall('withdrawDomainRequest', { groupMemberId });
+    showToast(res.message, 'success');
+    await loadAuthenticatedWorkspace(false);
+    renderAllPublicViews();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function leaveDomainAction(groupId, groupName) {
+  if (!confirm(`Leave "${groupName}"?\n\nNote: Leaving a Research Domain will also move any active subgroup memberships in that domain to Alumni status.`)) return;
+  try {
+    const res = await apiCall('leaveGroup', { groupId });
+    showToast(res.message, 'success');
+    await loadAuthenticatedWorkspace(false);
+    await loadPublicBootstrap(true);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
 /* ==========================================================================
- * AUTHENTICATED WORKSPACE & CONSENT INVITATIONS (VIEW 5)
+ * AUTHENTICATED WORKSPACE & CONSENT INVITATION BANNERS (VIEW 5)
  * ========================================================================== */
 async function loadAuthenticatedWorkspace(silent = false) {
   try {
     const res = await apiCall('getMyWorkspace', {});
     STATE.user = res.user;
-    STATE.permissions = res.permissions || { isGlobalAdmin: false, isGroupLeader: false, ledGroupIds: [] };
+    STATE.permissions = res.permissions || { isGlobalAdmin: false, isGroupLeader: false, ledGroupIds: [], pendingApprovalCount: 0 };
     STATE.pendingGroupInvites = res.pendingGroupInvites || [];
+    STATE.pendingProjectInvites = res.pendingProjectInvites || [];
+    STATE.myDomainRequests = res.myDomainRequests || [];
+    STATE.myGroupStatusMap = res.myGroupStatusMap || {};
     STATE.myGroups = res.myGroups || [];
     STATE.manageableGroups = res.manageableGroups || [];
     STATE.myProjects = res.projects || [];
@@ -914,8 +1112,6 @@ async function loadAuthenticatedWorkspace(silent = false) {
     renderPendingInvitesBanner();
     renderWorkspaceView();
     renderAllPublicViews();
-
-    // Load open review call count in background
     loadOpenReviewBoard(false);
   } catch (err) {
     if (!silent) showToast(err.message, 'error');
@@ -924,18 +1120,20 @@ async function loadAuthenticatedWorkspace(silent = false) {
 
 function renderPendingInvitesBanner() {
   const box = el('globalInviteBanner');
-  const invites = STATE.pendingGroupInvites || [];
-  if (!STATE.user || invites.length === 0) {
+  const gInvites = STATE.pendingGroupInvites || [];
+  const pInvites = STATE.pendingProjectInvites || [];
+  if (!STATE.user || (gInvites.length === 0 && pInvites.length === 0)) {
     box.classList.add('hidden');
     box.innerHTML = '';
     return;
   }
 
   box.classList.remove('hidden');
-  box.innerHTML = invites.map(inv => `
+
+  const domainHtml = gInvites.map(inv => `
     <div class="invite-banner">
       <div>
-        <div class="eyebrow">Pending Research Domain Allocation</div>
+        <div class="eyebrow">Pending Research Domain Invitation</div>
         <div style="font-size:16px;font-weight:700;color:#0B2545;">
           Invitation to join ${esc(inv.groupName)} (${esc(inv.proposedRole)})
         </div>
@@ -945,7 +1143,7 @@ function renderPendingInvitesBanner() {
       </div>
       <div class="toolbar-controls">
         <button type="button" class="btn btn-green" onclick="respondToGroupInvite('${escJs(inv.groupMemberId)}', true)">
-          ✓ Agree to Join
+          ✓ Agree to Join Domain
         </button>
         <button type="button" class="btn btn-outline" onclick="respondToGroupInvite('${escJs(inv.groupMemberId)}', false)">
           Decline
@@ -953,6 +1151,36 @@ function renderPendingInvitesBanner() {
       </div>
     </div>
   `).join('');
+
+  const projectHtml = pInvites.map(pinv => `
+    <div class="invite-banner invite-banner-subgroup">
+      <div style="max-width:760px;">
+        <div class="eyebrow">Confidential Subgroup Invitation (${esc(pinv.groupCode || pinv.groupName)})</div>
+        <div style="font-size:16px;font-weight:700;color:#0B2545;">
+          ${esc(pinv.projectCode)}: ${esc(pinv.title)} — Invited as ${esc(pinv.proposedLevel)}
+        </div>
+        ${(pinv.proposedCredits && pinv.proposedCredits.length) ? `
+          <div class="mt-8">
+            <span class="text-xs text-muted"><strong>Proposed CRediT Roles:</strong></span>
+            ${pinv.proposedCredits.map(c => `<span class="credit-chip credit-chip-blue">${esc(c)}</span>`).join('')}
+          </div>
+        ` : ''}
+        <div class="text-xs text-muted mt-8">
+          Invited by <strong>${esc(pinv.invitedBy)}</strong> (${esc(pinv.invitedAt)}). Clicking <strong>Agree</strong> confirms your participation and acknowledges the subgroup's CRediT authorship &amp; BERA Ethical Guidelines agreement.
+        </div>
+      </div>
+      <div class="toolbar-controls">
+        <button type="button" class="btn btn-navy" onclick="respondToProjectInviteAction('${escJs(pinv.projMemberId)}', true)">
+          ✓ Agree &amp; Acknowledge Ethics
+        </button>
+        <button type="button" class="btn btn-outline" onclick="respondToProjectInviteAction('${escJs(pinv.projMemberId)}', false)">
+          Decline
+        </button>
+      </div>
+    </div>
+  `).join('');
+
+  box.innerHTML = domainHtml + projectHtml;
 }
 
 async function respondToGroupInvite(groupMemberId, agree) {
@@ -966,12 +1194,22 @@ async function respondToGroupInvite(groupMemberId, agree) {
   }
 }
 
+async function respondToProjectInviteAction(projMemberId, agree) {
+  try {
+    const res = await apiCall('respondProjectInvite', { projMemberId, agree });
+    showToast(res.message, 'success');
+    await loadAuthenticatedWorkspace(false);
+    await loadPublicBootstrap(true);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
 function renderWorkspaceView() {
   if (!STATE.user) return;
   const u = STATE.user;
   el('workspaceGreetingTitle').textContent = `Welcome, ${u.displayName}`;
 
-  // Profile Snapshot
   el('myProfileSnapshotBox').innerHTML = `
     <div style="font-weight:700;font-size:16px;color:#0B2545;">${esc(u.displayName)}</div>
     <div class="text-sm text-muted">${esc(u.affiliation || 'No affiliation set yet')}</div>
@@ -988,19 +1226,46 @@ function renderWorkspaceView() {
     </div>
   `;
 
-  // My Domains
+  // Active Domains
   if (STATE.myGroups.length === 0) {
-    el('myDomainsList').innerHTML = `<div class="text-sm text-muted">You are not yet allocated to an active Research Domain.</div>`;
+    el('myDomainsList').innerHTML = `<div class="text-sm text-muted">You are not yet an active member of a Research Domain. Click <strong>+ Request</strong> above to apply.</div>`;
   } else {
     el('myDomainsList').innerHTML = STATE.myGroups.map(g => `
       <div class="subcard" style="padding:10px 14px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
           <span class="mono-badge">${esc(g.groupCode)}</span>
-          <span class="role-chip">${esc(g.groupRole)}</span>
+          <div class="toolbar-controls">
+            <span class="role-chip">${esc(g.groupRole)}</span>
+            <button type="button" class="btn btn-ghost btn-xs" title="Leave Domain" onclick="leaveDomainAction('${escJs(g.groupId)}', '${escJs(g.groupName)}')">Leave</button>
+          </div>
         </div>
         <div style="font-weight:700;color:#0B2545;margin-top:6px;font-size:14px;">${esc(g.groupName)}</div>
       </div>
     `).join('');
+  }
+
+  // Outgoing Pending Domain Requests
+  const reqBox = el('myPendingDomainRequestsBox');
+  const reqs = STATE.myDomainRequests || [];
+  if (reqs.length === 0) {
+    reqBox.classList.add('hidden');
+    reqBox.innerHTML = '';
+  } else {
+    reqBox.classList.remove('hidden');
+    reqBox.innerHTML = `
+      <div class="eyebrow" style="margin-top:6px;">My Pending Requests</div>
+      <div class="stack-list-sm">
+        ${reqs.map(rq => `
+          <div class="subcard" style="padding:10px 12px;background:#FFFBEB;border-color:#FCD34D;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:13px;color:#92400E;">${esc(rq.groupCode)} — Pending Approval</strong>
+              <button type="button" class="btn btn-ghost btn-xs" onclick="withdrawDomainRequestAction('${escJs(rq.groupMemberId)}')">Withdraw</button>
+            </div>
+            <div class="text-xs text-muted">Requested on ${esc(rq.requestedAt)}</div>
+          </div>
+        `).join('')}
+      </div>
+    `;
   }
 
   renderMyProjectsList();
@@ -1012,7 +1277,7 @@ function renderMyProjectsList() {
   const list = (STATE.myProjects || []).filter(p => !stageFilter || p.stage === stageFilter);
 
   if (list.length === 0) {
-    el('myProjectsList').innerHTML = `<div class="empty-state">No projects found for your account under this filter.</div>`;
+    el('myProjectsList').innerHTML = `<div class="empty-state">No active subgroup workspaces under this filter. Remember that subgroups are strictly invitation-only once you belong to a Research Domain.</div>`;
     return;
   }
 
@@ -1079,7 +1344,7 @@ function renderMyReviewsList() {
 }
 
 /* ==========================================================================
- * PROJECT WORKSPACE & 14-ROLE CRediT ENGINE (VIEW 6)
+ * PROJECT WORKSPACE, CRediT ROSTER, BERA ETHICS & SCOPED REMOVALS (VIEW 6)
  * ========================================================================== */
 function canUserEnterProject(projectId, groupId) {
   if (!STATE.user) return false;
@@ -1092,6 +1357,7 @@ async function openProjectWorkspace(projectId, preserveTab = false) {
   try {
     const res = await apiCall('getProjectWorkspace', { projectId });
     STATE.activeProjectDetail = res;
+    el('projDriveRevokeAlert').classList.add('hidden');
     renderActiveProjectWorkspace();
     switchView('projectDetail');
     if (!preserveTab) switchProjectInnerTab('roster');
@@ -1109,12 +1375,16 @@ function renderActiveProjectWorkspace() {
   el('projDetailDomainTag').textContent = `${ctx.group.groupCode} • ${ctx.group.groupName}`;
   el('projDismissedBanner').classList.toggle('hidden', !perms.isDismissedReadOnly);
 
+  // Leave Subgroup (if user is in roster) & Delete Project (Group Leader / Global Admin)
+  const isRosterMember = (ctx.roster || []).some(r => STATE.user && r.userId === STATE.user.userId);
+  el('btnLeaveProject').classList.toggle('hidden', !isRosterMember);
+  el('btnDeleteProjectInView').classList.toggle('hidden', !perms.canDeleteProject);
+
   el('projDetailCode').textContent = p.ProjectCode;
   el('projDetailStageBadge').textContent = p.Stage;
   el('projDetailTitle').textContent = p.Title;
   el('projDetailSummary').textContent = p.Summary || 'No project summary added yet.';
 
-  // Master Google Drive Link
   const btnDrive = el('btnOpenMasterDrive');
   if (p.MasterDriveLink) {
     btnDrive.href = p.MasterDriveLink;
@@ -1123,12 +1393,10 @@ function renderActiveProjectWorkspace() {
     btnDrive.classList.add('hidden');
   }
 
-  // Edit Project button
   const btnEditMeta = el('btnEditProjectMeta');
   btnEditMeta.classList.toggle('hidden', !perms.canManageProject);
   btnEditMeta.onclick = () => openProjectModal(p, p.GroupID);
 
-  // 6-Stage Stepper (clickable if canManageProject)
   const currentIdx = STATE.projectStages.indexOf(p.Stage);
   el('projStageStepper').innerHTML = STATE.projectStages.map((st, idx) => {
     let cls = 'stage-step';
@@ -1138,7 +1406,6 @@ function renderActiveProjectWorkspace() {
     return `<div class="${cls}" ${perms.canManageProject ? `onclick="quickChangeProjectStage('${escJs(st)}')"` : ''} title="${perms.canManageProject ? 'Click to update project lifecycle stage' : ''}">${esc(st)}</div>`;
   }).join('');
 
-  // External Bridges Metadata Strip
   el('projMetaStrip').innerHTML = `
     <div><strong>Grant Portal (<a href="${esc(ctx.fundingPortalUrl)}" target="_blank" rel="noopener">funding.tereconet.com</a>):</strong> ${p.FundingAppID ? `<code>${esc(p.FundingAppID)}</code> — ${esc(p.FundingOutcome)}` : `<span class="text-muted">${esc(p.FundingOutcome || 'Not Yet Submitted')}</span>`}</div>
     <div><strong>Target Venue:</strong> ${esc(p.TargetVenue || '—')}</div>
@@ -1176,10 +1443,62 @@ async function quickChangeProjectStage(newStage) {
   }
 }
 
-/* --- PROJECT TAB A: ROSTER & 14-ROLE CRediT TAXONOMY --- */
+async function acknowledgeProjectEthicsAction() {
+  const ctx = STATE.activeProjectDetail;
+  if (!ctx) return;
+  try {
+    const res = await apiCall('acknowledgeProjectEthics', { projectId: ctx.project.ProjectID });
+    showToast(res.message, 'success');
+    await openProjectWorkspace(ctx.project.ProjectID, true);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function leaveCurrentProjectAction() {
+  const ctx = STATE.activeProjectDetail;
+  if (!ctx) return;
+  if (!confirm(`Voluntarily leave subgroup "${ctx.project.ProjectCode}: ${ctx.project.Title}"?`)) return;
+  try {
+    const res = await apiCall('leaveProject', { projectId: ctx.project.ProjectID });
+    showToast(res.message, 'success');
+    await loadAuthenticatedWorkspace(false);
+    await loadPublicBootstrap(true);
+    switchView('workspace');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function confirmDeleteProjectAction(projectId, projectCode, fromProjectView = false) {
+  const typed = prompt(`PERMANENT DELETION: Type "${projectCode}" to permanently delete this subgroup workspace and all its roster, tasks, links, proposals, and peer reviews:`);
+  if (typed === null) return;
+  if (typed.trim().toUpperCase() !== String(projectCode).toUpperCase()) {
+    showToast('Project code did not match. Deletion cancelled.', 'error');
+    return;
+  }
+  try {
+    const res = await apiCall('deleteProject', { projectId });
+    showToast(res.message, 'success');
+    await loadPublicBootstrap(true);
+    await loadAuthenticatedWorkspace(true);
+    if (fromProjectView) {
+      switchView(STATE.permissions.isGroupLeader || STATE.permissions.isGlobalAdmin ? 'domainAdmin' : 'workspace');
+    } else if (STATE.currentView === 'domainAdmin' && STATE.activeManagedDomainDetail) {
+      await loadManagedDomainDetail(STATE.activeManagedDomainDetail.group.GroupID);
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+/* --- PROJECT TAB A: ROSTER, 14-ROLE CRediT & BERA ETHICS --- */
 function renderProjectRosterTab(ctx) {
   const perms = ctx.permissions;
-  el('projAuthorshipNoteBox').innerHTML = `<strong>Authorship &amp; CRediT Agreement Note:</strong> ${esc(ctx.project.AuthorshipNote || 'Authorship order and CRediT roles are reviewed collaboratively across project milestones.')}`;
+  el('projAuthorshipNoteBox').innerHTML = `<strong>Authorship, CRediT &amp; BERA Ethical Guidelines Agreement:</strong> ${esc(ctx.project.AuthorshipNote || 'Authorship order and CRediT roles follow ANSI/NISO Z39.104 and BERA Ethical Guidelines.')}`;
+
+  const myRow = (ctx.roster || []).find(r => STATE.user && r.userId === STATE.user.userId);
+  el('btnAcknowledgeEthics').classList.toggle('hidden', !myRow || Boolean(myRow.ethicsAcknowledgedAt) || perms.isDismissedReadOnly);
 
   const btnAuthNote = el('btnEditAuthorshipNote');
   btnAuthNote.classList.toggle('hidden', !perms.canManageProject);
@@ -1206,16 +1525,17 @@ function renderProjectRosterTab(ctx) {
         <tr>
           <th>Order</th>
           <th>Researcher</th>
-          <th>Level &amp; Status</th>
+          <th>Level &amp; Consent Status</th>
           <th>ANSI/NISO CRediT Contributor Roles</th>
-          <th>Role Note</th>
+          <th>Ethics &amp; Role Note</th>
           <th>Actions</th>
         </tr>
       </thead>
       <tbody>
         ${roster.map(m => {
           const isSelf = STATE.user && STATE.user.userId === m.userId;
-          const canEditRow = perms.canManageProject || (isSelf && !perms.isDismissedReadOnly);
+          const canEditRow = perms.canManageProject || (isSelf && !perms.isDismissedReadOnly && m.status === 'Active');
+          const statusCls = m.status === 'Active' ? 'status-pill-green' : (m.status === 'PendingConsent' ? 'status-pill-amber' : 'status-pill-slate');
           return `
             <tr>
               <td class="mono-num">${esc(m.authorshipOrder || '—')}</td>
@@ -1225,17 +1545,24 @@ function renderProjectRosterTab(ctx) {
               </td>
               <td>
                 <span class="role-chip">${esc(m.projectLevel)}</span>
-                <span class="status-pill ${m.status === 'Active' ? 'status-pill-green' : 'status-pill-slate'}" style="margin-top:4px;">${esc(m.status)}</span>
+                <div style="margin-top:5px;"><span class="status-pill ${statusCls}">${m.status === 'PendingConsent' ? 'Invited (Pending Agree)' : esc(m.status)}</span></div>
               </td>
               <td>
                 ${(m.creditRoles && m.creditRoles.length)
                   ? m.creditRoles.map(cr => `<span class="credit-chip">${esc(cr)}</span>`).join('')
                   : '<span class="text-xs text-muted">No CRediT roles checked yet</span>'}
               </td>
-              <td class="text-sm">${esc(m.customRoleNote || '—')}</td>
+              <td class="text-xs">
+                ${m.ethicsAcknowledgedAt
+                  ? `<div style="color:#047857;font-weight:700;">✓ Ethics Ack: ${esc(m.ethicsAcknowledgedAt)}</div>`
+                  : `<div class="text-muted">Ethics Ack: Pending</div>`}
+                ${m.customRoleNote ? `<div class="mt-8" style="color:#334155;">${esc(m.customRoleNote)}</div>` : ''}
+              </td>
               <td>
-                ${canEditRow ? `<button type="button" class="btn btn-outline btn-xs" onclick="editProjectMemberById('${escJs(m.projMemberId)}')">Edit CRediT</button>` : ''}
-                ${perms.canManageProject ? ` <button type="button" class="btn btn-danger btn-xs" onclick="removeProjectMemberAction('${escJs(m.projMemberId)}')">Remove</button>` : ''}
+                <div class="toolbar-controls">
+                  ${canEditRow ? `<button type="button" class="btn btn-outline btn-xs" onclick="editProjectMemberById('${escJs(m.projMemberId)}')">Edit CRediT</button>` : ''}
+                  ${perms.canManageProject ? `<button type="button" class="btn btn-danger btn-xs" onclick="removeProjectMemberAction('${escJs(m.projMemberId)}', '${escJs(m.displayName)}', '${escJs(m.status)}')">${m.status === 'PendingConsent' ? 'Cancel Invite' : 'Remove'}</button>` : ''}
+                </div>
               </td>
             </tr>
           `;
@@ -1272,12 +1599,8 @@ function renderProjectTasksTab(ctx) {
             <h3 class="subcard-title">${esc(t.title)}</h3>
           </div>
           <div class="toolbar-controls">
-            ${canPost ? `
-              <button type="button" class="btn btn-outline btn-xs" onclick="editProjectUpdateById('${escJs(t.itemId)}')">Edit</button>
-            ` : ''}
-            ${canModify ? `
-              <button type="button" class="btn btn-danger btn-xs" onclick="deleteProjectUpdateAction('${escJs(t.itemId)}')">Delete</button>
-            ` : ''}
+            ${canPost ? `<button type="button" class="btn btn-outline btn-xs" onclick="editProjectUpdateById('${escJs(t.itemId)}')">Edit</button>` : ''}
+            ${canModify ? `<button type="button" class="btn btn-danger btn-xs" onclick="deleteProjectUpdateAction('${escJs(t.itemId)}')">Delete</button>` : ''}
           </div>
         </div>
         ${t.urlOrNote ? `<div class="text-sm pre-line mt-8">${linkifyText(t.urlOrNote)}</div>` : ''}
@@ -1374,7 +1697,7 @@ function renderProjectDecisionsTab(ctx) {
   }).join('');
 }
 
-/* --- PROJECT TAB E: PROPOSALS & NAMED OPEN PEER REVIEW --- */
+/* --- PROJECT TAB E: PROPOSALS, NAMED PEER REVIEW & TRGARS GRANT EXPORT --- */
 function renderProjectProposalsTab(ctx) {
   const perms = ctx.permissions;
   el('projFundingDisclaimerBox').innerHTML = `<strong>Note on Funding Decisions:</strong> ${esc(ctx.fundingDisclaimer || 'Advancing to the Funding Application stage is at the Project Leader\'s discretion. Applications on funding.tereconet.com are separately reviewed via double-blind evaluation.')}`;
@@ -1391,6 +1714,9 @@ function renderProjectProposalsTab(ctx) {
 
   el('projProposalsContainer').innerHTML = proposals.map(pr => {
     const statusCls = pr.reviewCallStatus === 'OpenCall' ? 'status-pill-green' : (pr.reviewCallStatus === 'InviteOnly' ? 'status-pill-blue' : 'status-pill-slate');
+    const submittedCount = (pr.reviews || []).filter(r => r.status === 'Submitted').length;
+    const canDeleteProp = perms.isAdminOrGroupLeader || (perms.canManageProject && submittedCount === 0);
+
     const reviewsHtml = (pr.reviews || []).length === 0
       ? `<div class="text-sm text-muted mt-12">No reviewers claimed or assigned yet.</div>`
       : `<div class="stack-list mt-12">
@@ -1405,8 +1731,8 @@ function renderProjectProposalsTab(ctx) {
                 <div class="toolbar-controls">
                   <span class="status-pill ${rv.status === 'Submitted' ? 'status-pill-green' : 'status-pill-amber'}">${esc(rv.status)}</span>
                   ${rv.status === 'Submitted' ? `<span class="mono-tag">${esc(rv.readinessSignal)}</span>` : ''}
-                  ${(perms.canManageProject && rv.status !== 'Submitted') ? `
-                    <button type="button" class="btn btn-ghost btn-xs" onclick="releaseReviewSlotAction('${escJs(rv.reviewId)}', true)">Release Slot</button>
+                  ${((perms.canManageProject && rv.status !== 'Submitted') || perms.isAdminOrGroupLeader) ? `
+                    <button type="button" class="btn btn-danger btn-xs" onclick="releaseReviewSlotAction('${escJs(rv.reviewId)}', true)">${rv.status === 'Submitted' ? 'Delete Review' : 'Release Slot'}</button>
                   ` : ''}
                 </div>
               </div>
@@ -1435,14 +1761,18 @@ function renderProjectProposalsTab(ctx) {
           </div>
           <div class="toolbar-controls">
             <button type="button" class="btn btn-outline btn-xs" onclick="openProposalReviewModal('${escJs(pr.proposalId)}')">Read Full Text</button>
+            <button type="button" class="btn btn-outline btn-xs" onclick="openGrantExportModal('${escJs(pr.proposalId)}')">Copy for Grant</button>
             ${perms.canManageProject ? `
-              <button type="button" class="btn btn-outline btn-xs" onclick="editProposalById('${escJs(pr.proposalId)}')">Edit Proposal / Call</button>
+              <button type="button" class="btn btn-outline btn-xs" onclick="editProposalById('${escJs(pr.proposalId)}')">Edit</button>
               <button type="button" class="btn btn-outline btn-xs" onclick="openDirectReviewerModal('${escJs(pr.proposalId)}')">+ Direct Reviewer</button>
             ` : ''}
             ${perms.isAdminOrGroupLeader ? `
               <button type="button" class="btn btn-navy btn-xs" onclick="openBroadcastCallEmailModal('${escJs(pr.proposalId)}')">
                 ✉ Email Broadcast Call
               </button>
+            ` : ''}
+            ${canDeleteProp ? `
+              <button type="button" class="btn btn-danger btn-xs" onclick="deleteProposalAction('${escJs(pr.proposalId)}', '${escJs(pr.roundNumber)}')">Delete</button>
             ` : ''}
           </div>
         </div>
@@ -1451,7 +1781,7 @@ function renderProjectProposalsTab(ctx) {
         ${pr.suppDriveLink ? `<div class="mt-8"><a href="${esc(pr.suppDriveLink)}" target="_blank" rel="noopener" class="text-sm">Supplementary Google Drive Document ↗</a></div>` : ''}
 
         <div style="margin-top:16px;padding-top:14px;border-top:1px solid #CBD5E1;">
-          <div class="eyebrow">Named Collegial Peer Reviews (${(pr.reviews || []).filter(r => r.status === 'Submitted').length} / ${pr.maxReviewers} Submitted)</div>
+          <div class="eyebrow">Named Collegial Peer Reviews (${submittedCount} / ${pr.maxReviewers} Submitted)</div>
           ${reviewsHtml}
         </div>
       </div>
@@ -1460,9 +1790,8 @@ function renderProjectProposalsTab(ctx) {
 }
 
 /* ==========================================================================
- * PROJECT CRUD MODALS (ALL DETAILS EDITABLE + CRediT CHECKBOXES)
+ * PROJECT, ROSTER, PROPOSAL & GRANT EXPORT MODALS
  * ========================================================================== */
-
 function renderCRediTCheckboxesHtml(selectedList = [], inputName = 'creditRoles') {
   const selectedSet = new Set(selectedList || []);
   return `
@@ -1486,7 +1815,6 @@ function openProjectModal(existingProj = null, defaultGroupId = '') {
   const p = existingProj || {};
   const isAdminOrGL = STATE.permissions.isGlobalAdmin || STATE.permissions.isGroupLeader;
 
-  // Candidate leaders if creating new project from Domain Console
   let leaderPickerHtml = '';
   if (!isEdit && STATE.activeManagedDomainDetail && STATE.activeManagedDomainDetail.group.GroupID === defaultGroupId) {
     const activeDomainMems = (STATE.activeManagedDomainDetail.members || []).filter(m => m.inviteStatus === 'Active' && m.userId);
@@ -1502,14 +1830,14 @@ function openProjectModal(existingProj = null, defaultGroupId = '') {
         <div class="form-group" style="justify-content:center;">
           <label class="credit-check-item" style="margin-top:20px;font-weight:600;">
             <input type="checkbox" name="sendEmail" checked />
-            Send appointment email from tereconet.management@gmail.com
+            <span>Send appointment email from tereconet.management@gmail.com</span>
           </label>
         </div>
       </div>
     `;
   }
 
-  openModal(isEdit ? `Edit Project Details (${p.ProjectCode})` : 'Create New Project Workspace', `
+  openModal(isEdit ? `Edit Project Details (${p.ProjectCode})` : 'Create New Invitation-Only Subgroup Workspace', `
     <form id="formSaveProject" class="form-grid">
       <div class="form-row-2">
         <div class="form-group">
@@ -1530,25 +1858,25 @@ function openProjectModal(existingProj = null, defaultGroupId = '') {
       </div>
 
       <div class="form-group">
-        <label class="form-label">Concise Project Summary</label>
+        <label class="form-label">Concise Public Project Summary</label>
         <textarea name="summary" class="form-textarea">${esc(p.Summary || '')}</textarea>
       </div>
 
       <div class="form-group">
-        <label class="form-label">Master Google Drive Folder URL</label>
+        <label class="form-label">Master Google Drive Folder URL (Confidential to Active Subgroup)</label>
         <div style="display:flex;gap:8px;">
           <input type="url" name="masterDriveLink" id="inpMasterDriveUrl" class="form-input" style="flex:1;" value="${esc(p.MasterDriveLink || '')}" placeholder="https://drive.google.com/drive/folders/..." />
           <button type="button" class="btn btn-outline btn-sm" onclick="testUrlInput('inpMasterDriveUrl')">Test Link ↗</button>
         </div>
         <label class="share-guard-box mt-8">
           <input type="checkbox" name="masterDriveShareConfirmed" ${p.MasterDriveLink ? 'checked' : ''} />
-          <span><strong>Sharing Reminder:</strong> I confirm this Google Drive folder is shared with project collaborators (or set to "Anyone with the link").</span>
+          <span><strong>Sharing Reminder:</strong> I confirm this Google Drive folder is shared strictly with active subgroup collaborators.</span>
         </label>
       </div>
 
       <div class="form-group">
-        <label class="form-label">Authorship &amp; CRediT Agreement Note</label>
-        <textarea name="authorshipNote" class="form-textarea" style="min-height:70px;">${esc(p.AuthorshipNote || 'Authorship and contributor roles follow the 14-role ANSI/NISO CRediT taxonomy and are reviewed at major project milestones.')}</textarea>
+        <label class="form-label">Authorship, CRediT &amp; BERA Ethical Guidelines Agreement Note</label>
+        <textarea name="authorshipNote" class="form-textarea" style="min-height:70px;">${esc(p.AuthorshipNote || 'Authorship and contributor roles follow the 14-role ANSI/NISO CRediT taxonomy and BERA Ethical Guidelines, reviewed collaboratively at major project milestones.')}</textarea>
       </div>
 
       <div class="form-row-2">
@@ -1646,13 +1974,16 @@ function openProjectMemberModal(existingMem = null) {
   const candidates = ctx.domainCandidates || [];
 
   if (!isEdit && candidates.length === 0) {
-    showToast('All active members of this Research Domain are already on this project (or invite more members to the Domain first).', 'error');
+    showToast('All active members of this Research Domain are already invited/assigned to this subgroup (approve or invite more researchers into the Domain first).', 'error');
     return;
   }
 
-  openModal(isEdit ? `Edit CRediT Roles: ${existingMem.displayName}` : 'Add Active Domain Member to Project', `
+  openModal(isEdit ? `Edit CRediT Roles: ${existingMem.displayName}` : 'Invite Active Domain Member to Subgroup', `
     <form id="formProjectMember" class="form-grid">
       ${!isEdit ? `
+        <div class="callout-note">
+          <strong>Invitation-Only Subgroup Handshake:</strong> Invited researchers will see an invitation banner in their workspace and must click <strong>Agree &amp; Acknowledge Ethics</strong> before accessing confidential subgroup Drive links.
+        </div>
         <div class="form-group">
           <label class="form-label">Select Active Domain Member *</label>
           <select name="userId" class="form-select" required>
@@ -1670,14 +2001,16 @@ function openProjectMemberModal(existingMem = null) {
               <option value="ProjectLeader" ${(isEdit && existingMem.projectLevel === 'ProjectLeader') ? 'selected' : ''}>Project Leader (Co-Lead allowed)</option>
             </select>
           </div>
-          <div class="form-group">
-            <label class="form-label">Participation Status</label>
-            <select name="status" class="form-select">
-              ${['Active', 'Observer', 'Alumni', 'Inactive'].map(s =>
-                `<option value="${s}" ${(isEdit && existingMem.status === s) ? 'selected' : ''}>${s}</option>`
-              ).join('')}
-            </select>
-          </div>
+          ${(isEdit && existingMem.status !== 'PendingConsent') ? `
+            <div class="form-group">
+              <label class="form-label">Participation Status</label>
+              <select name="status" class="form-select">
+                ${['Active', 'Observer', 'Alumni', 'Inactive'].map(s =>
+                  `<option value="${s}" ${(existingMem.status === s) ? 'selected' : ''}>${s}</option>`
+                ).join('')}
+              </select>
+            </div>
+          ` : `<div></div>`}
         </div>
         <div class="form-row-2">
           <div class="form-group">
@@ -1702,15 +2035,21 @@ function openProjectMemberModal(existingMem = null) {
       </div>
 
       ${(!isEdit && perms.isAdminOrGroupLeader) ? `
-        <label class="credit-check-item" style="font-weight:600;">
-          <input type="checkbox" name="sendEmail" />
-          Send project allocation notice email from tereconet.management@gmail.com
-        </label>
+        <div class="stack-list-sm">
+          <label class="credit-check-item" style="font-weight:600;">
+            <input type="checkbox" name="directAllocate" />
+            <span>Domain Leader / Admin Override: Directly allocate as Active without waiting for "Agree" click</span>
+          </label>
+          <label class="credit-check-item" style="font-weight:600;">
+            <input type="checkbox" name="sendEmail" checked />
+            <span>Send subgroup notification email from tereconet.management@gmail.com</span>
+          </label>
+        </div>
       ` : ''}
 
       <div class="modal-footer-btns">
         <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
-        <button type="submit" class="btn btn-navy">${isEdit ? 'Save CRediT Attribution' : 'Add to Project'}</button>
+        <button type="submit" class="btn btn-navy">${isEdit ? 'Save CRediT Attribution' : 'Send Subgroup Invitation'}</button>
       </div>
     </form>
   `, true);
@@ -1728,10 +2067,11 @@ function openProjectMemberModal(existingMem = null) {
       };
       if (perms.canManageProject) {
         payload.projectLevel = fd.get('projectLevel');
-        payload.status = fd.get('status');
+        if (fd.get('status')) payload.status = fd.get('status');
         payload.authorshipOrder = fd.get('authorshipOrder');
       }
       if (!isEdit && perms.isAdminOrGroupLeader) {
+        payload.directAllocate = fd.get('directAllocate') === 'on';
         payload.sendEmail = fd.get('sendEmail') === 'on';
       }
       const res = await apiCall('saveProjectMember', payload);
@@ -1745,18 +2085,37 @@ function openProjectMemberModal(existingMem = null) {
   });
 }
 
-async function removeProjectMemberAction(projMemberId) {
-  if (!confirm('Remove this member from the project roster? (Tip: You can also set their status to "Observer" or "Alumni" via Edit CRediT to preserve historical attribution.)')) return;
+async function removeProjectMemberAction(projMemberId, memberName, status) {
+  const msg = status === 'PendingConsent'
+    ? `Cancel pending subgroup invitation for ${memberName}?`
+    : `Remove ${memberName} from this subgroup roster?\n\n(Tip: To preserve historical attribution when someone steps back, you can also set their status to "Observer" or "Alumni" via Edit CRediT.)`;
+  if (!confirm(msg)) return;
+
   try {
-    await apiCall('removeProjectMember', { projMemberId });
-    showToast('Member removed from project.', 'success');
+    const res = await apiCall('removeProjectMember', { projMemberId });
+    showToast(res.message, 'success');
     await openProjectWorkspace(STATE.activeProjectDetail.project.ProjectID, true);
+    await loadPublicBootstrap(true);
+
+    // Show Google Drive Sharing Revocation Guardrail if an active member was removed
+    if (!res.wasPending) {
+      const alertBox = el('projDriveRevokeAlert');
+      alertBox.classList.remove('hidden');
+      alertBox.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div>
+            <strong>Google Drive Security Reminder:</strong> <strong>${esc(memberName)}</strong> has been removed from this portal workspace. Please also review your Google Drive folder sharing settings to revoke direct file access if needed.
+          </div>
+          ${res.masterDriveLink ? `<a href="${esc(res.masterDriveLink)}" target="_blank" rel="noopener" class="btn btn-navy btn-xs">Review Master Drive Sharing ↗</a>` : ''}
+        </div>
+      `;
+    }
   } catch (err) {
     showToast(err.message, 'error');
   }
 }
 
-/* --- WORKSPACE UPDATES MODAL (LINKS, CRediT TASKS/MILESTONES, DECISIONS) --- */
+/* --- WORKSPACE UPDATES MODAL --- */
 function editProjectUpdateById(itemId) {
   const ctx = STATE.activeProjectDetail;
   if (!ctx) return;
@@ -1776,7 +2135,6 @@ function openProjectUpdateModal(itemType, existingItem = null) {
     Link: isEdit ? 'Edit Pinned Drive / Docs Link' : 'Pin Shared Google Drive / Docs Link',
     Decision: isEdit ? 'Edit Meeting Decision Log' : 'Log Meeting Decision Summary'
   };
-
   const assignedSet = new Set(it.assignedUserIds || []);
 
   openModal(headings[itemType] || 'Workspace Item', `
@@ -1795,7 +2153,7 @@ function openProjectUpdateModal(itemType, existingItem = null) {
           </div>
           <label class="share-guard-box mt-8">
             <input type="checkbox" name="shareConfirmed" ${it.shareConfirmed ? 'checked' : ''} />
-            <span><strong>Sharing Reminder:</strong> I have checked that link sharing permissions are enabled for project collaborators.</span>
+            <span><strong>Sharing Reminder:</strong> I have checked that link sharing permissions are enabled for subgroup collaborators.</span>
           </label>
         </div>
       ` : `
@@ -1888,10 +2246,7 @@ async function deleteProjectUpdateAction(itemId) {
   }
 }
 
-/* ==========================================================================
- * PROPOSALS & CROSS-DOMAIN OPEN PEER REVIEW (VIEW 7 & MODALS)
- * ========================================================================== */
-
+/* --- PROPOSALS (ALIGNED WITH TRGARS PARTS B–E + BERA ETHICS), DELETE & EXPORT --- */
 function editProposalById(proposalId) {
   const ctx = STATE.activeProjectDetail;
   if (!ctx) return;
@@ -1907,41 +2262,46 @@ function openProposalModal(existingProp = null) {
   const draftKey = STORAGE_KEYS.DRAFT_PREFIX + 'PROP_' + ctx.project.ProjectID + '_' + (pr.proposalId || 'NEW');
   const savedDraft = !isEdit ? safeReadJson(localStorage.getItem(draftKey)) : null;
 
-  openModal(isEdit ? `Edit Proposal (Round ${pr.roundNumber})` : 'Draft New In-System Proposal Round', `
+  openModal(isEdit ? `Edit Proposal (Round ${pr.roundNumber})` : 'Draft New Proposal Round (TRGARS-Aligned)', `
     <form id="formSaveProposal" class="form-grid">
       <div class="alert-banner alert-amber" style="margin-bottom:4px;">
-        <strong>Internal Collegial Screening:</strong> Proposals are reviewed openly across TERECONET Research Domains. Remember that formal grant applications on <code>funding.tereconet.com</code> undergo a separate, independent double-blind evaluation.
+        <strong>Aligned with funding.tereconet.com (Parts B–E):</strong> Fields below mirror the TESS Research Grant structure so you can export your screened proposal directly when ready. Formal grant applications undergo an independent double-blind review.
       </div>
 
       <div class="form-group">
-        <label class="form-label">Proposal Title *</label>
+        <label class="form-label">Part B1. Proposal Title *</label>
         <input type="text" name="title" class="form-input" required value="${esc(pr.title || (savedDraft && savedDraft.title) || ctx.project.Title)}" />
       </div>
 
       <div class="form-group">
-        <label class="form-label">Background &amp; Rationale *</label>
+        <label class="form-label">Part B2. Background &amp; Justification of Significance *</label>
         <textarea name="rationale" class="form-textarea" required>${esc(pr.rationale || (savedDraft && savedDraft.rationale) || '')}</textarea>
       </div>
 
       <div class="form-group">
-        <label class="form-label">Research Questions *</label>
+        <label class="form-label">Part B3. Research Questions *</label>
         <textarea name="researchQuestions" class="form-textarea" style="min-height:75px;" required>${esc(pr.researchQuestions || (savedDraft && savedDraft.researchQuestions) || '')}</textarea>
       </div>
 
       <div class="form-group">
-        <label class="form-label">Research Design &amp; Methodology *</label>
+        <label class="form-label">Part B4. Research Design &amp; Methodological Rigour *</label>
         <textarea name="methodology" class="form-textarea" required>${esc(pr.methodology || (savedDraft && savedDraft.methodology) || '')}</textarea>
       </div>
 
       <div class="form-row-2">
         <div class="form-group">
-          <label class="form-label">Timeline &amp; Seed-Budget Note</label>
-          <textarea name="timelineBudgetNote" class="form-textarea" style="min-height:75px;">${esc(pr.timelineBudgetNote || (savedDraft && savedDraft.timelineBudgetNote) || '')}</textarea>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Expected Scholarly Outputs</label>
+          <label class="form-label">Part C. Expected Scholarly &amp; Practical Outputs</label>
           <textarea name="expectedOutputs" class="form-textarea" style="min-height:75px;">${esc(pr.expectedOutputs || (savedDraft && savedDraft.expectedOutputs) || '')}</textarea>
         </div>
+        <div class="form-group">
+          <label class="form-label">Part D. Timeline &amp; Seed Budget Note (Up to 2,000,000 VND)</label>
+          <textarea name="timelineBudgetNote" class="form-textarea" style="min-height:75px;">${esc(pr.timelineBudgetNote || (savedDraft && savedDraft.timelineBudgetNote) || '')}</textarea>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Part E. BERA Ethical Guidelines Compliance Note</label>
+        <textarea name="beraEthicsNote" class="form-textarea" style="min-height:68px;" placeholder="Summarize participant informed consent, voluntary withdrawal, anonymization, and secure Drive data handling per BERA Ethical Guidelines…">${esc(pr.beraEthicsNote || (savedDraft && savedDraft.beraEthicsNote) || '')}</textarea>
       </div>
 
       <div class="form-group">
@@ -1952,7 +2312,7 @@ function openProposalModal(existingProp = null) {
         </div>
         <label class="share-guard-box mt-8">
           <input type="checkbox" name="shareConfirmed" ${pr.shareConfirmed ? 'checked' : ''} />
-          <span><strong>Sharing Reminder:</strong> If a Google Drive/Docs link is attached above, I confirm link sharing is enabled so peer reviewers across other domains can open it.</span>
+          <span><strong>Sharing Reminder:</strong> If a Google Drive/Docs link is attached above, I confirm link sharing is enabled so cross-domain peer reviewers can open it.</span>
         </label>
       </div>
 
@@ -1995,7 +2355,8 @@ function openProposalModal(existingProp = null) {
         researchQuestions: fd.get('researchQuestions'),
         methodology: fd.get('methodology'),
         timelineBudgetNote: fd.get('timelineBudgetNote'),
-        expectedOutputs: fd.get('expectedOutputs')
+        expectedOutputs: fd.get('expectedOutputs'),
+        beraEthicsNote: fd.get('beraEthicsNote')
       }));
     });
   }
@@ -2013,6 +2374,7 @@ function openProposalModal(existingProp = null) {
         methodology: fd.get('methodology'),
         timelineBudgetNote: fd.get('timelineBudgetNote'),
         expectedOutputs: fd.get('expectedOutputs'),
+        beraEthicsNote: fd.get('beraEthicsNote'),
         suppDriveLink: fd.get('suppDriveLink'),
         shareConfirmed: fd.get('shareConfirmed') === 'on',
         reviewCallStatus: fd.get('reviewCallStatus'),
@@ -2030,12 +2392,60 @@ function openProposalModal(existingProp = null) {
   });
 }
 
+async function deleteProposalAction(proposalId, roundNumber) {
+  if (!confirm(`Delete Proposal Round ${roundNumber}?`)) return;
+  try {
+    const res = await apiCall('deleteProposal', { proposalId });
+    showToast(res.message, 'success');
+    if (STATE.activeProjectDetail) {
+      await openProjectWorkspace(STATE.activeProjectDetail.project.ProjectID, true);
+    }
+    loadOpenReviewBoard(false);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function openGrantExportModal(proposalId = '') {
+  const ctx = STATE.activeProjectDetail;
+  if (!ctx) return;
+  try {
+    const res = await apiCall('exportGrantPackage', {
+      projectId: ctx.project.ProjectID,
+      proposalId
+    });
+    openModal('Grant-Ready Application Summary (funding.tereconet.com)', `
+      <div class="callout-note">
+        Formatted directly to match <strong>Parts A–E</strong> on <a href="${esc(res.fundingPortalUrl)}" target="_blank" rel="noopener"><strong>funding.tereconet.com</strong></a> (Investigators &amp; CRediT, Proposal, Outputs, Timeline/Seed Budget, and BERA Ethics).
+      </div>
+      <pre class="export-pre-box" id="grantExportTextBox">${esc(res.formattedText)}</pre>
+      <div class="modal-footer-btns">
+        <a href="${esc(res.fundingPortalUrl)}" target="_blank" rel="noopener" class="btn btn-outline">Open funding.tereconet.com ↗</a>
+        <button type="button" class="btn btn-navy" id="btnCopyGrantText">Copy All to Clipboard</button>
+      </div>
+    `, true);
+
+    el('btnCopyGrantText').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(res.formattedText);
+        showToast('Copied Grant-Ready Package to clipboard!', 'success');
+      } catch (e) {
+        showToast('Select the text box and press Ctrl+C to copy.', 'info');
+      }
+    });
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+/* ==========================================================================
+ * CROSS-DOMAIN OPEN PEER REVIEW, DOMAIN CONSOLE & GLOBAL ADMIN CONSOLE
+ * ========================================================================== */
 function openDirectReviewerModal(proposalId) {
   const ctx = STATE.activeProjectDetail;
   if (!ctx) return;
   const isAdminOrGL = ctx.permissions.isAdminOrGroupLeader;
 
-  // Exclude members of submitting project from picker
   const ownIds = new Set((ctx.roster || []).filter(r => r.status !== 'Inactive').map(r => r.userId));
   const candidates = (STATE.publicResearchers || []).filter(r => !ownIds.has(r.userId));
 
@@ -2063,7 +2473,7 @@ function openDirectReviewerModal(proposalId) {
       ${isAdminOrGL ? `
         <label class="credit-check-item" style="font-weight:600;">
           <input type="checkbox" name="sendEmail" checked />
-          Dispatch email invitation from tereconet.management@gmail.com immediately
+          <span>Dispatch email invitation from tereconet.management@gmail.com immediately</span>
         </label>
       ` : `
         <div class="callout-note">
@@ -2102,7 +2512,7 @@ function openBroadcastCallEmailModal(proposalId) {
   openModal('Broadcast Cross-Domain Open Peer-Review Call', `
     <form id="formBroadcastCall" class="form-grid">
       <div class="callout-note">
-        This action dispatches a single batched BCC email from <code>tereconet.management@gmail.com</code> announcing this proposal on the Cross-Domain Open Peer-Review Board (automatically excluding members of the submitting project).
+        Dispatches a single batched BCC email from <code>tereconet.management@gmail.com</code> announcing this proposal on the Cross-Domain Open Peer-Review Board (excluding members of the submitting project).
       </div>
       <div class="form-group">
         <label class="form-label">Recipient Scope</label>
@@ -2187,7 +2597,7 @@ function renderOpenReviewBoard() {
               Write / Edit My Review
             </button>
           ` : c.isOwnProject ? `
-            <span class="mono-tag">Own Project (COI)</span>
+            <span class="mono-tag">Own Project (COI Wall)</span>
           ` : c.canClaim ? `
             <button type="button" class="btn btn-navy btn-sm" onclick="claimReviewSlotAction('${escJs(c.proposalId)}')">
               Claim Review Slot
@@ -2213,10 +2623,10 @@ async function claimReviewSlotAction(proposalId) {
 }
 
 async function releaseReviewSlotAction(reviewId, refreshProject = false) {
-  if (!confirm('Release this peer-review slot so another colleague can claim it?')) return;
+  if (!confirm('Remove or release this peer-review record?')) return;
   try {
     await apiCall('releaseReviewSlot', { reviewId });
-    showToast('Review slot released.', 'success');
+    showToast('Review record removed.', 'success');
     await loadAuthenticatedWorkspace(true);
     await loadOpenReviewBoard(false);
     if (refreshProject && STATE.activeProjectDetail) {
@@ -2318,8 +2728,9 @@ async function openProposalReviewModal(proposalId) {
           <div><strong>2. Research Questions</strong><div class="text-sm pre-line mt-8">${esc(pr.ResearchQuestions || '—')}</div></div>
           <hr style="border:none;border-top:1px solid #E2E8F0;width:100%;" />
           <div><strong>3. Research Design &amp; Methodology</strong><div class="text-sm pre-line mt-8">${esc(pr.Methodology || '—')}</div></div>
-          ${pr.TimelineBudgetNote ? `<hr style="border:none;border-top:1px solid #E2E8F0;width:100%;" /><div><strong>4. Timeline &amp; Budget Note</strong><div class="text-sm pre-line mt-8">${esc(pr.TimelineBudgetNote)}</div></div>` : ''}
-          ${pr.ExpectedOutputs ? `<hr style="border:none;border-top:1px solid #E2E8F0;width:100%;" /><div><strong>5. Expected Scholarly Outputs</strong><div class="text-sm pre-line mt-8">${esc(pr.ExpectedOutputs)}</div></div>` : ''}
+          ${pr.ExpectedOutputs ? `<hr style="border:none;border-top:1px solid #E2E8F0;width:100%;" /><div><strong>4. Expected Scholarly Outputs</strong><div class="text-sm pre-line mt-8">${esc(pr.ExpectedOutputs)}</div></div>` : ''}
+          ${pr.TimelineBudgetNote ? `<hr style="border:none;border-top:1px solid #E2E8F0;width:100%;" /><div><strong>5. Timeline &amp; Seed Budget Note</strong><div class="text-sm pre-line mt-8">${esc(pr.TimelineBudgetNote)}</div></div>` : ''}
+          ${pr.BERAEthicsNote ? `<hr style="border:none;border-top:1px solid #E2E8F0;width:100%;" /><div><strong>6. BERA Ethical Guidelines Compliance</strong><div class="text-sm pre-line mt-8">${esc(pr.BERAEthicsNote)}</div></div>` : ''}
           ${pr.SuppDriveLink ? `<div class="mt-8"><a href="${esc(pr.SuppDriveLink)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Open Supplementary Google Drive File ↗</a></div>` : ''}
         </div>
 
@@ -2370,12 +2781,16 @@ async function openProposalReviewModal(proposalId) {
 }
 
 /* ==========================================================================
- * DOMAIN / GROUP LEADER CONSOLE (VIEW 8)
+ * VIEW 8: DOMAIN CONSOLE (APPROVAL QUEUE + STALLED RADAR + BULK + REMOVAL)
  * ========================================================================== */
 function jumpToDomainConsole(groupId) {
   switchView('domainAdmin');
-  el('selectManagedDomain').value = groupId;
-  loadManagedDomainDetail(groupId);
+  setTimeout(() => {
+    if (el('selectManagedDomain')) {
+      el('selectManagedDomain').value = groupId;
+      loadManagedDomainDetail(groupId);
+    }
+  }, 60);
 }
 
 async function initDomainAdminConsole() {
@@ -2404,31 +2819,76 @@ async function loadManagedDomainDetail(groupId) {
 }
 
 function renderDomainAdminConsole(detail) {
-  // Projects list
-  const projs = detail.projects || [];
-  if (projs.length === 0) {
-    el('domainAdminProjectsList').innerHTML = `<div class="empty-state">No topic projects created under this Research Domain yet.</div>`;
+  // 1. Pending Membership Requests Queue
+  const reqs = detail.pendingRequests || [];
+  el('domainPendingReqCountBadge').textContent = String(reqs.length);
+  if (reqs.length === 0) {
+    el('domainPendingRequestsList').innerHTML = `<div class="empty-state" style="padding:16px;">No pending membership requests for ${esc(detail.group.GroupCode)}.</div>`;
   } else {
-    el('domainAdminProjectsList').innerHTML = projs.map(p => `
-      <div class="subcard">
+    el('domainPendingRequestsList').innerHTML = reqs.map(rq => `
+      <div class="subcard" style="background:#FFFFFF;">
         <div class="subcard-top">
-          <div>
+          <div style="flex:1;">
             <div class="badge-row">
-              <span class="mono-badge">${esc(p.ProjectCode)}</span>
-              ${renderStagePill(p.Stage)}
+              <span class="status-pill status-pill-amber">Pending Approval</span>
+              <span class="mono-tag">Requested: ${esc(rq.invitedAt)}</span>
             </div>
-            <h3 class="subcard-title">${esc(p.Title)}</h3>
+            <h3 class="subcard-title">${esc(rq.displayName)}</h3>
+            <div class="text-xs text-muted">
+              ${esc(rq.email)}${rq.affiliation ? ' • ' + esc(rq.affiliation) : ''}${rq.orcid ? ' • ORCID: ' + esc(rq.orcid) : ''}
+            </div>
+            ${rq.researchInterests ? `<div class="mt-8">${rq.researchInterests.split(/[;,]/).map(s => s.trim()).filter(Boolean).map(k => `<span class="credit-chip">${esc(k)}</span>`).join('')}</div>` : ''}
+            ${rq.requestNote ? `<div class="request-note-quote"><strong>Applicant Note:</strong> ${esc(rq.requestNote)}</div>` : ''}
           </div>
           <div class="toolbar-controls">
-            <button type="button" class="btn btn-navy btn-xs" onclick="openProjectWorkspace('${escJs(p.ProjectID)}')">Open Workspace →</button>
-            <button type="button" class="btn btn-outline btn-xs" onclick="editDomainProjectById('${escJs(p.ProjectID)}')">Edit Details</button>
+            <button type="button" class="btn btn-green btn-sm" onclick="reviewDomainRequestAction('${escJs(rq.groupMemberId)}', true)">
+              ✓ Approve &amp; Email
+            </button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="reviewDomainRequestAction('${escJs(rq.groupMemberId)}', false)">
+              Decline
+            </button>
           </div>
         </div>
       </div>
     `).join('');
   }
 
-  // Domain Roster Table
+  // 2. Domain Projects & Stalled-Subgroup Activity Radar
+  const projs = detail.projects || [];
+  if (projs.length === 0) {
+    el('domainAdminProjectsList').innerHTML = `<div class="empty-state">No topic projects created under this Research Domain yet.</div>`;
+  } else {
+    el('domainAdminProjectsList').innerHTML = projs.map(p => `
+      <div class="subcard ${p.isStalled ? 'subcard-stalled' : ''}">
+        <div class="subcard-top">
+          <div>
+            <div class="badge-row">
+              <span class="mono-badge">${esc(p.ProjectCode)}</span>
+              ${renderStagePill(p.Stage)}
+              ${p.isStalled
+                ? `<span class="status-pill status-pill-amber">⚠ Idle ${p.daysIdle}d (Last: ${esc(p.lastActivityAt)})</span>`
+                : `<span class="mono-tag">Last Activity: ${esc(p.lastActivityAt)}</span>`}
+            </div>
+            <h3 class="subcard-title">${esc(p.Title)}</h3>
+            <div class="text-xs text-muted">
+              <strong>Leader(s):</strong> ${esc((p.leaders || []).join(', ') || 'Unassigned')} •
+              <strong>Active Team:</strong> ${p.activeMemberCount || 0} •
+              <strong>Updates/Links:</strong> ${p.updateCount || 0} •
+              <strong>Proposals:</strong> ${p.proposalCount || 0}
+            </div>
+          </div>
+          <div class="toolbar-controls">
+            <button type="button" class="btn btn-navy btn-xs" onclick="openProjectWorkspace('${escJs(p.ProjectID)}')">Open →</button>
+            <button type="button" class="btn btn-outline btn-xs" onclick="editDomainProjectById('${escJs(p.ProjectID)}')">Edit</button>
+            <button type="button" class="btn btn-outline btn-xs" onclick="sendProjectCheckInModal('${escJs(p.ProjectID)}', '${escJs(p.ProjectCode)}')">✉ Check-In</button>
+            <button type="button" class="btn btn-danger btn-xs" onclick="confirmDeleteProjectAction('${escJs(p.ProjectID)}', '${escJs(p.ProjectCode)}', false)">Delete</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  // 3. Domain Roster Table
   const mems = detail.members || [];
   if (mems.length === 0) {
     el('domainAdminRosterTable').innerHTML = `<div class="empty-state">No members invited or assigned to this Research Domain yet.</div>`;
@@ -2440,7 +2900,7 @@ function renderDomainAdminConsole(detail) {
             <th>Researcher</th>
             <th>Email</th>
             <th>Domain Role</th>
-            <th>Consent Status</th>
+            <th>Status</th>
             <th>Actions</th>
           </tr>
         </thead>
@@ -2464,7 +2924,7 @@ function renderDomainAdminConsole(detail) {
                 </span>
               </td>
               <td>
-                <button type="button" class="btn btn-danger btn-xs" onclick="removeGroupMemberAction('${escJs(m.groupMemberId)}')">Remove</button>
+                <button type="button" class="btn btn-danger btn-xs" onclick="removeGroupMemberAction('${escJs(m.groupMemberId)}', '${escJs(m.displayName)}')">Remove</button>
               </td>
             </tr>
           `).join('')}
@@ -2472,6 +2932,59 @@ function renderDomainAdminConsole(detail) {
       </table>
     `;
   }
+}
+
+async function reviewDomainRequestAction(groupMemberId, approve) {
+  if (!approve && !confirm('Decline this Domain membership request?')) return;
+  try {
+    const res = await apiCall('reviewDomainRequest', {
+      groupMemberId,
+      approve,
+      sendEmail: approve
+    });
+    showToast(res.message, 'success');
+    if (STATE.activeManagedDomainDetail) {
+      await loadManagedDomainDetail(STATE.activeManagedDomainDetail.group.GroupID);
+    }
+    await loadAuthenticatedWorkspace(true);
+    await loadPublicBootstrap(true);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+function sendProjectCheckInModal(projectId, projectCode) {
+  openModal(`Send Subgroup Progress Check-In (${projectCode})`, `
+    <form id="formCheckInEmail" class="form-grid">
+      <div class="callout-note">
+        Sends a supportive check-in email from <code>tereconet.management@gmail.com</code> to the active Project Leader(s) of <strong>${esc(projectCode)}</strong> inviting them to log recent meeting decisions, CRediT milestones, or proposal drafts.
+      </div>
+      <div class="form-group">
+        <label class="form-label">Optional Personal Note from Group Leader</label>
+        <textarea name="note" class="form-textarea" placeholder="e.g., Dear colleagues, let us know if your subgroup needs expert screening feedback before submitting to funding.tereconet.com…"></textarea>
+      </div>
+      <div class="modal-footer-btns">
+        <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-navy">✉ Send Check-In Email</button>
+      </div>
+    </form>
+  `);
+
+  el('formCheckInEmail').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const res = await apiCall('sendProjectCheckInEmail', {
+        projectId,
+        note: fd.get('note')
+      });
+      closeModal();
+      showToast(res.message, 'success');
+      await loadAuthenticatedWorkspace(true);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
 }
 
 function editDomainProjectById(projectId) {
@@ -2511,17 +3024,17 @@ function openInviteDomainMemberModal(groupObj) {
       ${isAdmin ? `
         <label class="credit-check-item" style="font-weight:600;">
           <input type="checkbox" name="directAssign" />
-          Global Admin Override: Directly allocate as Active without waiting for "Agree" click
+          <span>Global Admin Override: Directly allocate as Active without waiting for "Agree" click</span>
         </label>
       ` : `
         <div class="callout-note">
-          Invited researchers will see an invitation banner upon signing in and must click <strong>Agree</strong> before being allocated into projects.
+          Invited researchers will see an invitation banner upon signing in and must click <strong>Agree</strong> before being invited into subgroups.
         </div>
       `}
 
       <label class="credit-check-item" style="font-weight:600;">
         <input type="checkbox" name="sendEmail" checked />
-        Send invitation email from tereconet.management@gmail.com
+        <span>Send invitation email from tereconet.management@gmail.com</span>
       </label>
 
       <div class="modal-footer-btns">
@@ -2554,6 +3067,55 @@ function openInviteDomainMemberModal(groupObj) {
   });
 }
 
+function openBulkInviteDomainModal(groupObj) {
+  const isAdmin = STATE.permissions.isGlobalAdmin;
+  openModal(`Bulk Cohort Onboarding — ${groupObj.GroupName}`, `
+    <form id="formBulkInviteDomain" class="form-grid">
+      <div class="callout-note">
+        Paste one researcher per line as <code>email@gmail.com</code> or <code>email@gmail.com, Display Name</code>. If email dispatch is ticked below, all recipients are notified in a single batched BCC email to protect daily Gmail quota.
+      </div>
+      <div class="form-group">
+        <label class="form-label">Researcher Email List *</label>
+        <textarea name="rawLines" class="form-textarea" style="min-height:160px;font-family:var(--font-mono);font-size:13px;" required placeholder="nguyen.a@gmail.com, TS. Nguyễn Văn A&#10;tran.b@edu.vn, ThS. Trần Thị B"></textarea>
+      </div>
+      ${isAdmin ? `
+        <label class="credit-check-item" style="font-weight:600;">
+          <input type="checkbox" name="directAssign" />
+          <span>Global Admin Override: Directly allocate all as Active immediately</span>
+        </label>
+      ` : ''}
+      <label class="credit-check-item" style="font-weight:600;">
+        <input type="checkbox" name="sendEmail" />
+        <span>Dispatch batched BCC invitation email from tereconet.management@gmail.com</span>
+      </label>
+      <div class="modal-footer-btns">
+        <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-navy">Process Bulk List</button>
+      </div>
+    </form>
+  `);
+
+  el('formBulkInviteDomain').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const res = await apiCall('bulkInviteGroupMembers', {
+        groupId: groupObj.GroupID,
+        rawLines: fd.get('rawLines'),
+        directAssign: isAdmin && (fd.get('directAssign') === 'on'),
+        sendEmail: fd.get('sendEmail') === 'on'
+      });
+      closeModal();
+      showToast(res.message, 'success');
+      await loadManagedDomainDetail(groupObj.GroupID);
+      await loadAuthenticatedWorkspace(true);
+      await loadPublicBootstrap(true);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+}
+
 async function changeGroupMemberRole(groupMemberId, groupRole) {
   try {
     await apiCall('updateGroupMember', { groupMemberId, groupRole });
@@ -2564,11 +3126,11 @@ async function changeGroupMemberRole(groupMemberId, groupRole) {
   }
 }
 
-async function removeGroupMemberAction(groupMemberId) {
-  if (!confirm('Remove this person from the Research Domain roster?')) return;
+async function removeGroupMemberAction(groupMemberId, memberName) {
+  if (!confirm(`Remove ${memberName} from this Research Domain?\n\nNote: This will also remove their subgroup memberships inside this domain.`)) return;
   try {
-    await apiCall('removeGroupMember', { groupMemberId });
-    showToast('Removed from domain roster.', 'success');
+    const res = await apiCall('removeGroupMember', { groupMemberId, cascadeProjects: true });
+    showToast(res.message, 'success');
     if (STATE.activeManagedDomainDetail) {
       await loadManagedDomainDetail(STATE.activeManagedDomainDetail.group.GroupID);
     }
@@ -2579,9 +3141,8 @@ async function removeGroupMemberAction(groupMemberId) {
 }
 
 /* ==========================================================================
- * DOMAIN, POSTS & GLOBAL ADMIN MODALS (VIEW 9)
+ * VIEW 9: GLOBAL ADMIN CONSOLE (UNRESTRICTED CRUD, DELETE, BACKUP & AUDIT)
  * ========================================================================== */
-
 function openDomainModal(existingGroup = null) {
   const isEdit = Boolean(existingGroup);
   const g = existingGroup || {};
@@ -2643,6 +3204,24 @@ function openDomainModal(existingGroup = null) {
       showToast(err.message, 'error');
     }
   });
+}
+
+async function confirmAdminDeleteDomainAction(groupId, groupCode) {
+  const typed = prompt(`GLOBAL ADMIN PERMANENT DELETION:\nType "${groupCode}" to permanently delete this Research Domain AND all of its member bindings, projects, proposals, and news:`);
+  if (typed === null) return;
+  if (typed.trim().toUpperCase() !== String(groupCode).toUpperCase()) {
+    showToast('Domain code did not match. Deletion cancelled.', 'error');
+    return;
+  }
+  try {
+    const res = await apiCall('deleteGroup', { groupId });
+    showToast(res.message, 'success');
+    await loadPublicBootstrap(true);
+    await loadAuthenticatedWorkspace(true);
+    renderAdminDomainsTable();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
 }
 
 function editPostById(postId, scopeHint) {
@@ -2717,7 +3296,7 @@ function openPostModal(existingOrSeed = {}) {
         <div class="form-group" style="justify-content:center;">
           <label class="credit-check-item" style="margin-top:20px;font-weight:600;">
             <input type="checkbox" name="isPinned" ${existingOrSeed.IsPinned ? 'checked' : ''} />
-            Pin to top of feed
+            <span>Pin to top of feed</span>
           </label>
         </div>
       </div>
@@ -2775,7 +3354,6 @@ async function confirmDeletePost(postId) {
   }
 }
 
-/* --- GLOBAL ADMIN CONSOLE INITIALIZATION --- */
 async function initGlobalAdminConsole() {
   try {
     const res = await apiCall('adminListAllUsers', {});
@@ -2784,6 +3362,7 @@ async function initGlobalAdminConsole() {
     renderAdminDomainsTable();
     renderAdminPostsList();
     renderAdminSettingsForm();
+    if (STATE.currentAdminTab === 'audit') loadAdminAuditLogs();
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -2810,19 +3389,25 @@ function renderAdminUsersTable() {
         </tr>
       </thead>
       <tbody>
-        ${list.map(u => `
-          <tr>
-            <td style="font-weight:700;color:#0B2545;">${esc(u.displayName)}</td>
-            <td class="text-xs">${esc(u.googleEmail)}</td>
-            <td>${esc(u.affiliation || '—')}</td>
-            <td><span class="role-chip">${esc(u.globalRole)}</span></td>
-            <td>${u.isPublicProfile ? 'Yes' : 'Hidden'}</td>
-            <td>${esc(u.accountStatus)}</td>
-            <td>
-              <button type="button" class="btn btn-outline btn-xs" onclick="editAdminUserById('${escJs(u.userId)}')">Edit User</button>
-            </td>
-          </tr>
-        `).join('')}
+        ${list.map(u => {
+          const isSelf = STATE.user && STATE.user.userId === u.userId;
+          return `
+            <tr>
+              <td style="font-weight:700;color:#0B2545;">${esc(u.displayName)}</td>
+              <td class="text-xs">${esc(u.googleEmail)}</td>
+              <td>${esc(u.affiliation || '—')}</td>
+              <td><span class="role-chip">${esc(u.globalRole)}</span></td>
+              <td>${u.isPublicProfile ? 'Yes' : 'Hidden'}</td>
+              <td><span class="status-pill ${u.accountStatus === 'Suspended' ? 'status-pill-red' : 'status-pill-green'}">${esc(u.accountStatus)}</span></td>
+              <td>
+                <div class="toolbar-controls">
+                  <button type="button" class="btn btn-outline btn-xs" onclick="editAdminUserById('${escJs(u.userId)}')">Edit</button>
+                  ${!isSelf ? `<button type="button" class="btn btn-danger btn-xs" onclick="confirmAdminDeleteUserAction('${escJs(u.userId)}', '${escJs(u.displayName)}')">Delete</button>` : ''}
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('')}
       </tbody>
     </table>
   `;
@@ -2885,7 +3470,7 @@ function openAdminUserModal(existingUser = null) {
         <div class="form-group" style="justify-content:center;">
           <label class="credit-check-item" style="margin-top:20px;font-weight:600;">
             <input type="checkbox" name="isPublicProfile" ${u.isPublicProfile !== false ? 'checked' : ''} />
-            Show in Public Researcher Directory
+            <span>Show in Public Researcher Directory</span>
           </label>
         </div>
       </div>
@@ -2922,6 +3507,18 @@ function openAdminUserModal(existingUser = null) {
   });
 }
 
+async function confirmAdminDeleteUserAction(userId, displayName) {
+  if (!confirm(`Permanently delete user "${displayName}" and cascade-remove all of their domain & project memberships?`)) return;
+  try {
+    const res = await apiCall('adminDeleteUser', { userId });
+    showToast(res.message, 'success');
+    await initGlobalAdminConsole();
+    await loadPublicBootstrap(true);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
 function renderAdminDomainsTable() {
   const groups = STATE.manageableGroups || [];
   el('adminDomainsTableWrap').innerHTML = `
@@ -2941,8 +3538,11 @@ function renderAdminDomainsTable() {
             <td style="font-weight:700;color:#0B2545;">${esc(g.GroupName)}</td>
             <td>${esc(g.Status)}</td>
             <td>
-              <button type="button" class="btn btn-outline btn-xs" onclick="jumpToDomainConsole('${escJs(g.GroupID)}')">Open Console</button>
-              <button type="button" class="btn btn-outline btn-xs" onclick="editAdminGroupById('${escJs(g.GroupID)}')">Edit</button>
+              <div class="toolbar-controls">
+                <button type="button" class="btn btn-outline btn-xs" onclick="jumpToDomainConsole('${escJs(g.GroupID)}')">Open Console</button>
+                <button type="button" class="btn btn-outline btn-xs" onclick="editAdminGroupById('${escJs(g.GroupID)}')">Edit</button>
+                <button type="button" class="btn btn-danger btn-xs" onclick="confirmAdminDeleteDomainAction('${escJs(g.GroupID)}', '${escJs(g.GroupCode)}')">Delete Domain</button>
+              </div>
             </td>
           </tr>
         `).join('')}
@@ -2979,6 +3579,62 @@ function renderAdminPostsList() {
       </div>
     </div>
   `).join('');
+}
+
+async function loadAdminAuditLogs() {
+  try {
+    const res = await apiCall('adminListAuditLogs', { limit: 100 });
+    const logs = res.logs || [];
+    if (logs.length === 0) {
+      el('adminAuditTableWrap').innerHTML = `<div class="empty-state">No audit log entries recorded yet.</div>`;
+      return;
+    }
+    el('adminAuditTableWrap').innerHTML = `
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Timestamp</th>
+            <th>Actor</th>
+            <th>Action</th>
+            <th>Target</th>
+            <th>Summary</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${logs.map(lg => `
+            <tr>
+              <td class="mono-num text-xs">${esc(lg.Timestamp)}</td>
+              <td class="text-xs">${esc(lg.ActorEmail || lg.ActorUserID)}</td>
+              <td><span class="mono-badge">${esc(lg.Action)}</span></td>
+              <td class="text-xs">${esc(lg.TargetType)} (${esc(lg.TargetID)})</td>
+              <td class="text-xs">${esc(lg.Summary)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    `;
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function downloadFullJsonBackupAction() {
+  try {
+    showToast('Preparing 11-sheet JSON backup…');
+    const res = await apiCall('adminExportBackup', {});
+    const blob = new Blob([JSON.stringify(res.backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `TRCP_Backup_${todayDDMMYYYYClient().replace(/\//g, '-')}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('Full portal JSON backup downloaded!', 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
 }
 
 function renderAdminSettingsForm() {
@@ -3046,7 +3702,7 @@ function showToast(message, type = 'info') {
   container.appendChild(div);
   setTimeout(() => {
     if (div.parentNode) div.parentNode.removeChild(div);
-  }, 4600);
+  }, 4800);
 }
 
 function testUrlInput(inputId) {
@@ -3080,7 +3736,7 @@ function formatOrcidUrl(orcid) {
 }
 
 function getInitials(name) {
-  const parts = String(name || 'TR').replace(/^(TS\.|PGS\.|GS\.|Dr\.|Prof\.|Mr\.|Ms\.)\s*/i, '').trim().split(/\s+/);
+  const parts = String(name || 'TR').replace(/^(TS\.|PGS\.|GS\.|ThS\.|Dr\.|Prof\.|Mr\.|Ms\.)\s*/i, '').trim().split(/\s+/);
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
