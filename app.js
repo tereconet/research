@@ -13,8 +13,8 @@
  * ============================================================================
  */
 
-const DEFAULT_API_URL = '';
-const DEFAULT_GOOGLE_CLIENT_ID = '';
+const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbxF1UV4W6s8U1Ygtq4otYSv8BJqRO-JEE8lZrUZMVDdBRKR-IOrj4GgReZvkhnAjzKsfw/exec';
+const DEFAULT_GOOGLE_CLIENT_ID = '483445994078-gc72alt4ie76m385ehkvi9k08d34aq0p.apps.googleusercontent.com';
 
 const STORAGE_KEYS = {
   API_URL: 'trcp_v1_api_url_override',
